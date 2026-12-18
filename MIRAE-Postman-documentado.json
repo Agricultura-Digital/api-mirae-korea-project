@@ -1,0 +1,1290 @@
+{
+  "info": {
+    "_postman_id": "25db3fcc-69a9-4eb3-91cc-73a7f1d5f5b5",
+    "name": "MIRAE | Arduino Cloud API (v04)",
+    "description": "Esta colección permite consultar en Arduino Cloud seis variables de cada una de las diez estaciones MIRAE. **Históricos** muestra las lecturas de un período y **Últimos datos** entrega el valor más reciente de cada variable junto con su fecha. Ambas consultas muestran el JSON original de Arduino Cloud.\n\n## Primera consulta\n\n1. En **Variables** de la colección, escribe `client_id` y `client_secret` como valores locales. Mantén vacíos los valores compartidos.\n2. Si tu cuenta requiere una organización, completa `organization_id` y activa `X-Organization` en **Headers** de la consulta.\n3. Abre **02 | Chile2 → 01 | Históricos** y pulsa **Send**. En **Body** de la respuesta, revisa `responses`. Para ver la fecha más reciente de cada medición, abre **02 | Últimos datos**.\n\n## Cómo elegir el período y las variables\n\nLos ejemplos de históricos abarcan cinco días, desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago (UTC−3). Las fechas son fijas y están en **Body → raw → JSON**. La pestaña **Params** queda vacía.\n\nEn `requests` cada variable tiene dos bloques seguidos, uno de tres días y otro de dos. Así puedes recibir más de 1000 lecturas de una variable en un solo envío. Para mover el período, actualiza `from` y `to` en los bloques que conserves. En **Últimos datos** basta con un bloque por variable.\n\n## Autenticación en Arduino Cloud\n\n### Cómo se obtiene el acceso\n\nEn Arduino Cloud, crea una clave en **API Keys**. Recibirás dos datos. El `client_id` identifica tu aplicación y el `client_secret` acredita su identidad. Con el flujo OAuth 2.0 `client_credentials`, la aplicación intercambia esos datos por un token temporal. Solo el token viaja en el encabezado `Authorization` de las consultas.\n\nEnvía `POST https://api2.arduino.cc/iot/v1/clients/token` con `Content-Type: application/x-www-form-urlencoded`. Usa un formulario con estos cuatro campos. `grant_type` indica el tipo de acceso y `audience` identifica la API de destino.\n\n```text\ngrant_type = client_credentials\nclient_id = <identificador de la aplicación>\nclient_secret = <secreto almacenado localmente>\naudience = https://api2.arduino.cc/iot\n```\n\nEn la respuesta, `access_token` contiene el token y `expires_in` indica su duración en segundos. Por ejemplo, `300` equivale a cinco minutos.\n\n### Qué hace el script de Postman\n\nAl pulsar **Send**, el script de **Scripts → Pre-request** comprueba que el destino sea la API de Arduino Cloud y que hayas cargado las credenciales. Si al token le quedan más de 60 segundos, lo reutiliza. Si falta o está por vencer, pide uno nuevo y guarda su vencimiento en `access_token_expires_at`. La renovación consiste en repetir la solicitud de acceso con las mismas credenciales.\n\nEl encabezado `Authorization: Bearer {{access_token}}` ya está en **Headers**. Por eso la colección usa **No Auth** en la pestaña **Authorization**. Si la autenticación falla, el script detiene el envío y muestra el motivo en la consola de Postman. Las fechas, los identificadores y las respuestas permanecen intactos.\n\n### Cómo implementarlo en tu aplicación\n\nGuarda las credenciales en el servidor y conserva el token en memoria. Si quieres reproducir el comportamiento de Postman, usa este margen de 60 segundos antes de cada consulta.\n\n```text\nahora_ms = hora actual en milisegundos\nSi falta el token o vencimiento_ms <= ahora_ms + 60000\n    respuesta = solicitar token mediante el formulario anterior\n    si falla la solicitud o falta el token, detener el envío\n    token = respuesta.access_token\n    duración_s = respuesta.expires_in o 0 si falta\n    vencimiento_ms = ahora_ms + duración_s × 1000\n\nEnviar el POST de datos con el token y el JSON de la consulta\n```\n\nUsa `Authorization: Bearer <token>` y `Content-Type: application/json` en el POST de datos. Si falta una duración válida, usa el token solo para ese envío. Si cambias las credenciales, descarta el token anterior. Evita registrar o compartir el secreto y el token.\n\n## Variables de la colección\n\n| Variable | Función |\n| --- | --- |\n| `client_id` | Identifica la aplicación en Arduino Cloud. |\n| `client_secret` | Secreto asociado a ese identificador. Consérvalo en un valor local. |\n| `organization_id` | ID opcional de la organización. Se envía en X-Organization cuando activas ese encabezado. |\n| `access_token` | Token temporal que obtiene y reutiliza el script. |\n| `access_token_expires_at` | Instante de vencimiento en milisegundos desde la época Unix. El script lo calcula automáticamente. |\n\n## Cómo interpretar la respuesta\n\nDespués de pulsar **Send**, abre el **Body de la respuesta**. El código `HTTP 200` indica que Arduino atendió la solicitud. Abre la lista `responses`. Dentro de cada resultado, `count_values` indica cuántas lecturas llegaron, `times` contiene sus fechas y `values` sus valores. Los corchetes vacíos `[]` indican que la lista está vacía.\n\nEn **Históricos**, `resp_version` indica el formato de la respuesta. La consulta completa devuelve 12 resultados, dos tramos por cada una de las seis variables. Cada tramo tiene su propio `status`. En **Últimos datos**, `status` aparece una vez y `responses` contiene un resultado por variable, sin filtro de fechas.\n\nLas fechas siguen el formato RFC 3339. La `Z` indica UTC. Conserva los decimales de los segundos si necesitas la precisión original. En las pruebas se recibieron hasta nueve dígitos.\n\n### Cómo distinguir un cero de una lectura ausente\n\n| Qué aparece en un resultado | Cómo interpretarlo |\n| --- | --- |\n| `count_values: 0`, `times: []` y `values: []` | No hay lecturas para ese tramo. Deja el dato como ausente. |\n| `count_values: 1` y `values: [0]` | Hay una lectura con valor cero. Su fecha está en `times[0]`. |\n| Fecha antigua en **Últimos datos** | Es la última lectura guardada. Comprueba su antigüedad antes de usarla. |\n| `count_values` mayor que uno | Hay varias lecturas. La primera fecha corresponde al primer valor, la segunda al segundo y así sucesivamente. |\n\nEn la estación **Chile**, el histórico de `soil1_wet` del 12 al 17 de diciembre de 2026 devolvió dos tramos vacíos. Al consultar **Últimos datos**, Arduino sí devolvió un registro del 16 de mayo de 2026 con valor `0`. Ambas respuestas son compatibles porque la lectura de mayo queda fuera del período solicitado.\n\nSi solo falta una variable, revisa sus dos tramos. Si los 12 tienen `status` igual a `ok` y el conteo es cero en todos, faltan datos de las seis variables para esos cinco días. La respuesta por sí sola no permite saber si la estación está desconectada.\n\n### Si la solicitud falla\n\n- Si recibes **401**, pon `access_token_expires_at` en `0` y vuelve a enviar. El script no repite automáticamente una consulta rechazada.\n- Con **403**, comprueba los permisos y la organización.\n- Con **429**, reduce la frecuencia. Arduino admite hasta 10 solicitudes por segundo por cliente autenticado.\n\n## Consulta opcional de una estación completa\n\nPara explorar todas las propiedades de **Chile2**, conserva un bloque de `requests` y cambia el valor de `q` a `thing.5695076e-0b98-43c6-ba10-42cf9c3fa9e6`. Prueba primero un intervalo corto. El límite de hasta 10 000 lecturas se comparte entre las propiedades de la estación. Para seleccionar únicamente las seis variables de MIRAE, conserva las consultas por `property.`.\n\n[Autenticación y API REST](https://docs.arduino.cc/arduino-cloud/developer-tools/rest-api-sdks/) · [Referencia de Arduino Cloud](https://docs.arduino.cc/cloud-api/) · [Esquema de las consultas](https://github.com/arduino/iot-client-go/blob/master/api/openapi.yaml)\n\n## Catálogo de estaciones\n\nEl `thing_id` identifica la estación. Para comprobar las variables disponibles, sustituye `{thing_id}` en `GET https://api2.arduino.cc/iot/v2/things/{thing_id}/properties` y usa el mismo token. El campo `id` de cada propiedad corresponde al `property_id` de estas consultas.\n\n| Carpeta | Estación | thing_id |\n| --- | --- | --- |\n| 01 | Chile | `7da1821a-77a6-4472-aab1-6f911dbdbee8` |\n| 02 | Chile2 | `5695076e-0b98-43c6-ba10-42cf9c3fa9e6` |\n| 03 | Chile3 | `771a7700-e02c-4b41-9a5b-539ef583b21f` |\n| 04 | Chile4 | `5aa359a2-52ad-483f-a730-d7655bfe798c` |\n| 05 | Chile5 | `d405bc8c-f869-4eeb-83a1-06f2ae1be82c` |\n| 06 | Chile6 | `5daaa681-939a-46b5-a89a-c542c0fc722c` |\n| 07 | Chile7 | `0046f3eb-1543-430c-9e53-b7041f580d62` |\n| 08 | Chile8 | `54ddf55b-a471-4df9-b759-2226cf0ab921` |\n| 09 | Chile add 1 | `85f08a19-b31e-4103-9600-4e1442fa1ce7` |\n| 10 | Chile add 2 | `446aac41-ed71-4287-bc3a-7ff558e81874` |\n\n## Propiedades por estación\n\nEl catálogo recoge las seis variables seleccionadas para MIRAE de las 28 registradas por estación. Las seis son de tipo `FLOAT`. Las unidades de medida y el significado de `non_temp` están pendientes de confirmación. Los identificadores se contrastaron con Arduino Cloud el 16 de diciembre de 2026.\n\n### Chile\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `29c2006d-7d98-444a-b994-a02241ce4f09` |\n| `soil1_temp` | Temperatura del suelo | `005ab522-76cb-4af4-ad23-e3ec8248566d` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5` |\n| `air1_temp` | Temperatura del aire | `4be69490-6a80-4582-b88a-af6558c0a3e0` |\n| `air1_humi` | Humedad relativa del aire | `47d885da-1914-4e43-8de9-c81b1c5b1784` |\n| `non_temp` | Medición por confirmar | `e2fe95d7-baad-4759-9ea0-0213f03a18c7` |\n\n### Chile2\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `c666ad35-392a-4810-94b1-de092210e362` |\n| `soil1_temp` | Temperatura del suelo | `deaac57a-8606-417f-868b-5e5d0adefa9c` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `78da68dd-6081-40cd-a327-e8fc05c87836` |\n| `air1_temp` | Temperatura del aire | `6ad15088-7049-4365-8ad7-417663e4c568` |\n| `air1_humi` | Humedad relativa del aire | `7cb1f99d-e2b6-4252-9727-64ed6e147254` |\n| `non_temp` | Medición por confirmar | `d7a2fe61-881e-468c-ae69-90a8993dfb52` |\n\n### Chile3\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `ad6f2633-f848-4885-9468-f3ecb1e44bb1` |\n| `soil1_temp` | Temperatura del suelo | `cabfba63-60a1-4901-8ba3-d73422e410c8` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `b976b81a-65bd-48ce-a575-48a14f6e9b45` |\n| `air1_temp` | Temperatura del aire | `ca6622f2-3f44-4735-a36e-be2a4c1f4ba7` |\n| `air1_humi` | Humedad relativa del aire | `db74762c-5a8c-40fa-b31b-6712e7747f1c` |\n| `non_temp` | Medición por confirmar | `46ad5ea2-9070-4689-b7be-af1ee8846374` |\n\n### Chile4\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `806c8bcc-34c5-4706-a2a2-be7fb8010ea4` |\n| `soil1_temp` | Temperatura del suelo | `d481bcb0-20b5-4302-b857-1a8bb16ee135` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `0fa5b613-a3f2-49fd-8f4a-47ad4b394424` |\n| `air1_temp` | Temperatura del aire | `9f128815-0b25-42f9-8e02-7f044e998a7c` |\n| `air1_humi` | Humedad relativa del aire | `4c2708c3-31d0-4a3b-b159-66db9812dc9d` |\n| `non_temp` | Medición por confirmar | `b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476` |\n\n### Chile5\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `f2a3f684-844c-47c4-8353-0fc475b98a2d` |\n| `soil1_temp` | Temperatura del suelo | `c92a6021-7d9a-4161-941c-97cc9d74824f` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e` |\n| `air1_temp` | Temperatura del aire | `2fed5fda-7f1d-406e-a342-20a1d6a5911f` |\n| `air1_humi` | Humedad relativa del aire | `286e55a7-232d-42ba-8c30-219ef28e0bdd` |\n| `non_temp` | Medición por confirmar | `cc9819d2-f7fa-4276-af1e-c07a112beddd` |\n\n### Chile6\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `44ab41cb-e55d-46d6-ba37-19f8909c1f25` |\n| `soil1_temp` | Temperatura del suelo | `37c49ab4-efa9-4d3d-b502-75be91805614` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `b65fe71d-e290-4e72-a1c8-4fba107d0637` |\n| `air1_temp` | Temperatura del aire | `6a3b13f3-2056-425a-89e4-f5313ef37985` |\n| `air1_humi` | Humedad relativa del aire | `9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe` |\n| `non_temp` | Medición por confirmar | `1313271c-9eb5-41e1-8ac4-dde85c750d17` |\n\n### Chile7\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `72307351-9227-454e-ad4e-c4be9b05fa38` |\n| `soil1_temp` | Temperatura del suelo | `231eeb55-e3f5-4f19-98e0-3a7274736c82` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `897252fa-8d3c-4842-be0d-311e7decf828` |\n| `air1_temp` | Temperatura del aire | `2790a2a1-dd59-40a8-8020-d9f64485e95e` |\n| `air1_humi` | Humedad relativa del aire | `5040ba1d-2c34-4552-aaa2-e360d9e20b18` |\n| `non_temp` | Medición por confirmar | `ea266cca-d836-4ea6-a46a-d09efb0af9cf` |\n\n### Chile8\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `b856708b-04e8-4e13-9bb1-1e13eb4725ed` |\n| `soil1_temp` | Temperatura del suelo | `3a4d374e-7102-4d47-bedd-f10e03528246` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `fdff112a-b5ee-40ed-8a12-5697cbf47662` |\n| `air1_temp` | Temperatura del aire | `6378e36c-1d18-4bd8-9e3d-888c97e5a10d` |\n| `air1_humi` | Humedad relativa del aire | `1b1ab899-1737-41c1-b48c-b197cb2fec4c` |\n| `non_temp` | Medición por confirmar | `26957f6f-2077-4d3b-929d-1f096d1b8571` |\n\n### Chile add 1\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e` |\n| `soil1_temp` | Temperatura del suelo | `c113ae76-b415-426e-a1cd-6d570798f04b` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `31205c58-b744-43fc-8db9-9059716d0a83` |\n| `air1_temp` | Temperatura del aire | `859e5da4-220c-4d35-87f9-2bf8abdc8dc3` |\n| `air1_humi` | Humedad relativa del aire | `eb02cce0-52eb-4a52-8f3e-c55109ed2d29` |\n| `non_temp` | Medición por confirmar | `173a13af-2351-454e-b37c-790d6f1ff194` |\n\n### Chile add 2\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `2f5c5654-d01e-4f47-998e-d606d07ba3da` |\n| `soil1_temp` | Temperatura del suelo | `a29fe948-10d8-47b8-ad86-ab7113a4780b` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `bbb1a20e-c347-49f7-8653-3c702ccdf6f8` |\n| `air1_temp` | Temperatura del aire | `65f33b1b-7a82-4ace-bc52-5c9941558759` |\n| `air1_humi` | Humedad relativa del aire | `b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d` |\n| `non_temp` | Medición por confirmar | `3968b698-a592-422d-a368-7eeae8953793` |",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "4.0.0"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "client_id",
+      "value": "",
+      "type": "string",
+      "description": "Identifica la aplicación en Arduino Cloud."
+    },
+    {
+      "key": "client_secret",
+      "value": "",
+      "type": "string",
+      "description": "Secreto asociado a ese identificador. Consérvalo en un valor local."
+    },
+    {
+      "key": "organization_id",
+      "value": "",
+      "type": "string",
+      "description": "ID opcional de la organización. Se envía en X-Organization cuando activas ese encabezado."
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string",
+      "description": "Token temporal que obtiene y reutiliza el script."
+    },
+    {
+      "key": "access_token_expires_at",
+      "value": "0",
+      "type": "string",
+      "description": "Instante de vencimiento en milisegundos desde la época Unix. El script lo calcula automáticamente."
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "(function () {",
+          "    const vars = pm.collectionVariables;",
+          "",
+          "    function detener(mensaje) {",
+          "        vars.set(\"access_token\", \"\");",
+          "        vars.set(\"access_token_expires_at\", \"0\");",
+          "        pm.variables.set(\"access_token\", \"\");",
+          "        console.error(\"MIRAE | \" + mensaje);",
+          "        pm.execution.skipRequest();",
+          "    }",
+          "",
+          "    // Evitar el envío del token si se cambia la URL a otro servidor.",
+          "    const destino = pm.variables.replaceIn(pm.request.url.toString());",
+          "    if (!destino.startsWith(\"https://api2.arduino.cc/iot/\")) {",
+          "        return detener(\"El destino debe ser la API de Arduino Cloud.\");",
+          "    }",
+          "",
+          "    const id = String(vars.get(\"client_id\") || \"\").trim();",
+          "    const secreto = String(vars.get(\"client_secret\") || \"\").trim();",
+          "    if (!id || !secreto) {",
+          "        return detener(\"Completa client_id y client_secret en Variables de la colección.\");",
+          "    }",
+          "",
+          "    // El valor local evita que un entorno reemplace el token de esta colección.",
+          "    const token = vars.get(\"access_token\");",
+          "    const vence = Number(vars.get(\"access_token_expires_at\"));",
+          "    const ahora = Date.now();",
+          "    if (token && Number.isFinite(vence) && vence > ahora + 60000) {",
+          "        pm.variables.set(\"access_token\", token);",
+          "        return;",
+          "    }",
+          "",
+          "    pm.sendRequest({",
+          "        method: \"POST\",",
+          "        url: \"https://api2.arduino.cc/iot/v1/clients/token\",",
+          "        header: { \"Content-Type\": \"application/x-www-form-urlencoded\", \"Accept\": \"application/json\" },",
+          "        body: {",
+          "            mode: \"urlencoded\",",
+          "            urlencoded: [",
+          "                { key: \"grant_type\", value: \"client_credentials\" },",
+          "                { key: \"client_id\", value: id },",
+          "                { key: \"client_secret\", value: secreto },",
+          "                { key: \"audience\", value: \"https://api2.arduino.cc/iot\" }",
+          "            ]",
+          "        }",
+          "    }, function (error, respuesta) {",
+          "        if (error || !respuesta) return detener(\"No se pudo contactar al servicio de autenticación.\");",
+          "        if (respuesta.code !== 200) return detener(\"Error al solicitar el token. HTTP \" + respuesta.code + \".\");",
+          "",
+          "        let datos;",
+          "        try { datos = respuesta.json(); }",
+          "        catch (e) { return detener(\"El servicio de autenticación devolvió un JSON inválido.\"); }",
+          "        if (!datos || typeof datos.access_token !== \"string\" || !datos.access_token.trim()) {",
+          "            return detener(\"La respuesta de autenticación no contiene un token válido.\");",
+          "        }",
+          "",
+          "        // expires_in se expresa en segundos. Si falta, usar el token solo en este envío.",
+          "        const segundos = Number(datos.expires_in);",
+          "        const limite = Number.isFinite(segundos) && segundos > 0 ? ahora + segundos * 1000 : 0;",
+          "        vars.set(\"access_token\", datos.access_token);",
+          "        vars.set(\"access_token_expires_at\", String(limite));",
+          "        pm.variables.set(\"access_token\", datos.access_token);",
+          "    });",
+          "})();"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 | Chile",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile**  \n`7da1821a-77a6-4472-aab1-6f911dbdbee8`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `29c2006d-7d98-444a-b994-a02241ce4f09` |\n| `soil1_temp` | Temperatura del suelo | `005ab522-76cb-4af4-ad23-e3ec8248566d` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5` |\n| `air1_temp` | Temperatura del aire | `4be69490-6a80-4582-b88a-af6558c0a3e0` |\n| `air1_humi` | Humedad relativa del aire | `47d885da-1914-4e43-8de9-c81b1c5b1784` |\n| `non_temp` | Medición por confirmar | `e2fe95d7-baad-4759-9ea0-0213f03a18c7` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.29c2006d-7d98-444a-b994-a02241ce4f09\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.29c2006d-7d98-444a-b994-a02241ce4f09\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.005ab522-76cb-4af4-ad23-e3ec8248566d\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.005ab522-76cb-4af4-ad23-e3ec8248566d\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.4be69490-6a80-4582-b88a-af6558c0a3e0\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.4be69490-6a80-4582-b88a-af6558c0a3e0\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.47d885da-1914-4e43-8de9-c81b1c5b1784\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.47d885da-1914-4e43-8de9-c81b1c5b1784\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.e2fe95d7-baad-4759-9ea0-0213f03a18c7\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.e2fe95d7-baad-4759-9ea0-0213f03a18c7\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile (`7da1821a-77a6-4472-aab1-6f911dbdbee8`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `29c2006d-7d98-444a-b994-a02241ce4f09` |\n| 3 y 4 | `soil1_temp` | `005ab522-76cb-4af4-ad23-e3ec8248566d` |\n| 5 y 6 | `soil1_ec` | `bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5` |\n| 7 y 8 | `air1_temp` | `4be69490-6a80-4582-b88a-af6558c0a3e0` |\n| 9 y 10 | `air1_humi` | `47d885da-1914-4e43-8de9-c81b1c5b1784` |\n| 11 y 12 | `non_temp` | `e2fe95d7-baad-4759-9ea0-0213f03a18c7` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"29c2006d-7d98-444a-b994-a02241ce4f09\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **16/05/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"29c2006d-7d98-444a-b994-a02241ce4f09\"\n    },\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"005ab522-76cb-4af4-ad23-e3ec8248566d\"\n    },\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5\"\n    },\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"4be69490-6a80-4582-b88a-af6558c0a3e0\"\n    },\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"47d885da-1914-4e43-8de9-c81b1c5b1784\"\n    },\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"e2fe95d7-baad-4759-9ea0-0213f03a18c7\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile**  \n`7da1821a-77a6-4472-aab1-6f911dbdbee8`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `29c2006d-7d98-444a-b994-a02241ce4f09` |\n| 2 | `soil1_temp` | `005ab522-76cb-4af4-ad23-e3ec8248566d` |\n| 3 | `soil1_ec` | `bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5` |\n| 4 | `air1_temp` | `4be69490-6a80-4582-b88a-af6558c0a3e0` |\n| 5 | `air1_humi` | `47d885da-1914-4e43-8de9-c81b1c5b1784` |\n| 6 | `non_temp` | `e2fe95d7-baad-4759-9ea0-0213f03a18c7` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"7da1821a-77a6-4472-aab1-6f911dbdbee8\",\n      \"property_id\": \"29c2006d-7d98-444a-b994-a02241ce4f09\",\n      \"count_values\": 1,\n      \"times\": [\"2026-05-16T13:55:51.106Z\"],\n      \"values\": [0]\n    }\n  ]\n}\n```\n\nAquí `count_values` vale `1`. Hay una lectura del **16/05/2026** en `times[0]` y su valor en `values[0]` es `0`. Ese cero es el valor que guardó Arduino.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 | Chile2",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile2**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile2**  \n`5695076e-0b98-43c6-ba10-42cf9c3fa9e6`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `c666ad35-392a-4810-94b1-de092210e362` |\n| `soil1_temp` | Temperatura del suelo | `deaac57a-8606-417f-868b-5e5d0adefa9c` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `78da68dd-6081-40cd-a327-e8fc05c87836` |\n| `air1_temp` | Temperatura del aire | `6ad15088-7049-4365-8ad7-417663e4c568` |\n| `air1_humi` | Humedad relativa del aire | `7cb1f99d-e2b6-4252-9727-64ed6e147254` |\n| `non_temp` | Medición por confirmar | `d7a2fe61-881e-468c-ae69-90a8993dfb52` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.c666ad35-392a-4810-94b1-de092210e362\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.c666ad35-392a-4810-94b1-de092210e362\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.deaac57a-8606-417f-868b-5e5d0adefa9c\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.deaac57a-8606-417f-868b-5e5d0adefa9c\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.78da68dd-6081-40cd-a327-e8fc05c87836\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.78da68dd-6081-40cd-a327-e8fc05c87836\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.6ad15088-7049-4365-8ad7-417663e4c568\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.6ad15088-7049-4365-8ad7-417663e4c568\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.7cb1f99d-e2b6-4252-9727-64ed6e147254\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.7cb1f99d-e2b6-4252-9727-64ed6e147254\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.d7a2fe61-881e-468c-ae69-90a8993dfb52\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.d7a2fe61-881e-468c-ae69-90a8993dfb52\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile2** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile2 (`5695076e-0b98-43c6-ba10-42cf9c3fa9e6`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `c666ad35-392a-4810-94b1-de092210e362` |\n| 3 y 4 | `soil1_temp` | `deaac57a-8606-417f-868b-5e5d0adefa9c` |\n| 5 y 6 | `soil1_ec` | `78da68dd-6081-40cd-a327-e8fc05c87836` |\n| 7 y 8 | `air1_temp` | `6ad15088-7049-4365-8ad7-417663e4c568` |\n| 9 y 10 | `air1_humi` | `7cb1f99d-e2b6-4252-9727-64ed6e147254` |\n| 11 y 12 | `non_temp` | `d7a2fe61-881e-468c-ae69-90a8993dfb52` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile2**, `soil1_wet` devolvió 852 lecturas en el primer tramo y 567 en el segundo. Este ejemplo real muestra los campos principales de una consulta más corta, de 12:00 a 12:10 UTC del 12 de diciembre.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"c666ad35-392a-4810-94b1-de092210e362\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-12T12:10:00Z\",\n      \"count_values\": 2,\n      \"times\": [\n        \"2026-12-12T12:01:01.156429234Z\",\n        \"2026-12-12T12:06:07.936004031Z\"\n      ],\n      \"values\": [42.29999923706055, 42.29999923706055]\n    }\n  ]\n}\n```\n\nAquí `count_values` vale `2` porque llegaron dos lecturas. La primera es `values[0]` y su fecha es `times[0]`. Al unir los tramos, ordena los pares por fecha y revisa si se repite la lectura del límite. Las fechas pueden llegar en orden ascendente incluso con `DESC`.\n\nSi `status` es `ok`, `count_values` vale `0` y las listas están vacías, ese tramo no tiene lecturas. Revisa también el otro tramo.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"c666ad35-392a-4810-94b1-de092210e362\"\n    },\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"deaac57a-8606-417f-868b-5e5d0adefa9c\"\n    },\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"78da68dd-6081-40cd-a327-e8fc05c87836\"\n    },\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"6ad15088-7049-4365-8ad7-417663e4c568\"\n    },\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"7cb1f99d-e2b6-4252-9727-64ed6e147254\"\n    },\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"d7a2fe61-881e-468c-ae69-90a8993dfb52\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile2** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile2**  \n`5695076e-0b98-43c6-ba10-42cf9c3fa9e6`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `c666ad35-392a-4810-94b1-de092210e362` |\n| 2 | `soil1_temp` | `deaac57a-8606-417f-868b-5e5d0adefa9c` |\n| 3 | `soil1_ec` | `78da68dd-6081-40cd-a327-e8fc05c87836` |\n| 4 | `air1_temp` | `6ad15088-7049-4365-8ad7-417663e4c568` |\n| 5 | `air1_humi` | `7cb1f99d-e2b6-4252-9727-64ed6e147254` |\n| 6 | `non_temp` | `d7a2fe61-881e-468c-ae69-90a8993dfb52` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile2** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"5695076e-0b98-43c6-ba10-42cf9c3fa9e6\",\n      \"property_id\": \"c666ad35-392a-4810-94b1-de092210e362\",\n      \"count_values\": 1,\n      \"times\": [\"2026-12-17T13:26:24.601Z\"],\n      \"values\": [40.5]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 | Chile3",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile3**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile3**  \n`771a7700-e02c-4b41-9a5b-539ef583b21f`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `ad6f2633-f848-4885-9468-f3ecb1e44bb1` |\n| `soil1_temp` | Temperatura del suelo | `cabfba63-60a1-4901-8ba3-d73422e410c8` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `b976b81a-65bd-48ce-a575-48a14f6e9b45` |\n| `air1_temp` | Temperatura del aire | `ca6622f2-3f44-4735-a36e-be2a4c1f4ba7` |\n| `air1_humi` | Humedad relativa del aire | `db74762c-5a8c-40fa-b31b-6712e7747f1c` |\n| `non_temp` | Medición por confirmar | `46ad5ea2-9070-4689-b7be-af1ee8846374` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.ad6f2633-f848-4885-9468-f3ecb1e44bb1\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.ad6f2633-f848-4885-9468-f3ecb1e44bb1\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.cabfba63-60a1-4901-8ba3-d73422e410c8\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.cabfba63-60a1-4901-8ba3-d73422e410c8\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.b976b81a-65bd-48ce-a575-48a14f6e9b45\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.b976b81a-65bd-48ce-a575-48a14f6e9b45\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.ca6622f2-3f44-4735-a36e-be2a4c1f4ba7\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.ca6622f2-3f44-4735-a36e-be2a4c1f4ba7\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.db74762c-5a8c-40fa-b31b-6712e7747f1c\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.db74762c-5a8c-40fa-b31b-6712e7747f1c\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.46ad5ea2-9070-4689-b7be-af1ee8846374\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.46ad5ea2-9070-4689-b7be-af1ee8846374\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile3** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile3 (`771a7700-e02c-4b41-9a5b-539ef583b21f`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `ad6f2633-f848-4885-9468-f3ecb1e44bb1` |\n| 3 y 4 | `soil1_temp` | `cabfba63-60a1-4901-8ba3-d73422e410c8` |\n| 5 y 6 | `soil1_ec` | `b976b81a-65bd-48ce-a575-48a14f6e9b45` |\n| 7 y 8 | `air1_temp` | `ca6622f2-3f44-4735-a36e-be2a4c1f4ba7` |\n| 9 y 10 | `air1_humi` | `db74762c-5a8c-40fa-b31b-6712e7747f1c` |\n| 11 y 12 | `non_temp` | `46ad5ea2-9070-4689-b7be-af1ee8846374` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile3**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"ad6f2633-f848-4885-9468-f3ecb1e44bb1\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **20/11/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"ad6f2633-f848-4885-9468-f3ecb1e44bb1\"\n    },\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"cabfba63-60a1-4901-8ba3-d73422e410c8\"\n    },\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"b976b81a-65bd-48ce-a575-48a14f6e9b45\"\n    },\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"ca6622f2-3f44-4735-a36e-be2a4c1f4ba7\"\n    },\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"db74762c-5a8c-40fa-b31b-6712e7747f1c\"\n    },\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"46ad5ea2-9070-4689-b7be-af1ee8846374\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile3** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile3**  \n`771a7700-e02c-4b41-9a5b-539ef583b21f`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `ad6f2633-f848-4885-9468-f3ecb1e44bb1` |\n| 2 | `soil1_temp` | `cabfba63-60a1-4901-8ba3-d73422e410c8` |\n| 3 | `soil1_ec` | `b976b81a-65bd-48ce-a575-48a14f6e9b45` |\n| 4 | `air1_temp` | `ca6622f2-3f44-4735-a36e-be2a4c1f4ba7` |\n| 5 | `air1_humi` | `db74762c-5a8c-40fa-b31b-6712e7747f1c` |\n| 6 | `non_temp` | `46ad5ea2-9070-4689-b7be-af1ee8846374` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile3** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"771a7700-e02c-4b41-9a5b-539ef583b21f\",\n      \"property_id\": \"ad6f2633-f848-4885-9468-f3ecb1e44bb1\",\n      \"count_values\": 1,\n      \"times\": [\"2026-11-20T23:58:28.484Z\"],\n      \"values\": [38.5]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 | Chile4",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile4**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile4**  \n`5aa359a2-52ad-483f-a730-d7655bfe798c`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `806c8bcc-34c5-4706-a2a2-be7fb8010ea4` |\n| `soil1_temp` | Temperatura del suelo | `d481bcb0-20b5-4302-b857-1a8bb16ee135` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `0fa5b613-a3f2-49fd-8f4a-47ad4b394424` |\n| `air1_temp` | Temperatura del aire | `9f128815-0b25-42f9-8e02-7f044e998a7c` |\n| `air1_humi` | Humedad relativa del aire | `4c2708c3-31d0-4a3b-b159-66db9812dc9d` |\n| `non_temp` | Medición por confirmar | `b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.806c8bcc-34c5-4706-a2a2-be7fb8010ea4\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.806c8bcc-34c5-4706-a2a2-be7fb8010ea4\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.d481bcb0-20b5-4302-b857-1a8bb16ee135\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.d481bcb0-20b5-4302-b857-1a8bb16ee135\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.0fa5b613-a3f2-49fd-8f4a-47ad4b394424\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.0fa5b613-a3f2-49fd-8f4a-47ad4b394424\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.9f128815-0b25-42f9-8e02-7f044e998a7c\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.9f128815-0b25-42f9-8e02-7f044e998a7c\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.4c2708c3-31d0-4a3b-b159-66db9812dc9d\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.4c2708c3-31d0-4a3b-b159-66db9812dc9d\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile4** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile4 (`5aa359a2-52ad-483f-a730-d7655bfe798c`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `806c8bcc-34c5-4706-a2a2-be7fb8010ea4` |\n| 3 y 4 | `soil1_temp` | `d481bcb0-20b5-4302-b857-1a8bb16ee135` |\n| 5 y 6 | `soil1_ec` | `0fa5b613-a3f2-49fd-8f4a-47ad4b394424` |\n| 7 y 8 | `air1_temp` | `9f128815-0b25-42f9-8e02-7f044e998a7c` |\n| 9 y 10 | `air1_humi` | `4c2708c3-31d0-4a3b-b159-66db9812dc9d` |\n| 11 y 12 | `non_temp` | `b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile4**, `soil1_wet` devolvió 851 lecturas en el primer tramo y 567 en el segundo. Este ejemplo real muestra los campos principales de una consulta más corta, de 12:00 a 12:10 UTC del 12 de diciembre.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"806c8bcc-34c5-4706-a2a2-be7fb8010ea4\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-12T12:10:00Z\",\n      \"count_values\": 2,\n      \"times\": [\n        \"2026-12-12T12:00:53.141273418Z\",\n        \"2026-12-12T12:05:53.733470837Z\"\n      ],\n      \"values\": [40.20000076293945, 39.5]\n    }\n  ]\n}\n```\n\nAquí `count_values` vale `2` porque llegaron dos lecturas. La primera es `values[0]` y su fecha es `times[0]`. Al unir los tramos, ordena los pares por fecha y revisa si se repite la lectura del límite. Las fechas pueden llegar en orden ascendente incluso con `DESC`.\n\nSi `status` es `ok`, `count_values` vale `0` y las listas están vacías, ese tramo no tiene lecturas. Revisa también el otro tramo.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"806c8bcc-34c5-4706-a2a2-be7fb8010ea4\"\n    },\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"d481bcb0-20b5-4302-b857-1a8bb16ee135\"\n    },\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"0fa5b613-a3f2-49fd-8f4a-47ad4b394424\"\n    },\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"9f128815-0b25-42f9-8e02-7f044e998a7c\"\n    },\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"4c2708c3-31d0-4a3b-b159-66db9812dc9d\"\n    },\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile4** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile4**  \n`5aa359a2-52ad-483f-a730-d7655bfe798c`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `806c8bcc-34c5-4706-a2a2-be7fb8010ea4` |\n| 2 | `soil1_temp` | `d481bcb0-20b5-4302-b857-1a8bb16ee135` |\n| 3 | `soil1_ec` | `0fa5b613-a3f2-49fd-8f4a-47ad4b394424` |\n| 4 | `air1_temp` | `9f128815-0b25-42f9-8e02-7f044e998a7c` |\n| 5 | `air1_humi` | `4c2708c3-31d0-4a3b-b159-66db9812dc9d` |\n| 6 | `non_temp` | `b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile4** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"5aa359a2-52ad-483f-a730-d7655bfe798c\",\n      \"property_id\": \"806c8bcc-34c5-4706-a2a2-be7fb8010ea4\",\n      \"count_values\": 1,\n      \"times\": [\"2026-12-17T13:31:08.376Z\"],\n      \"values\": [36.20000076293945]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 | Chile5",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile5**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile5**  \n`d405bc8c-f869-4eeb-83a1-06f2ae1be82c`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `f2a3f684-844c-47c4-8353-0fc475b98a2d` |\n| `soil1_temp` | Temperatura del suelo | `c92a6021-7d9a-4161-941c-97cc9d74824f` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e` |\n| `air1_temp` | Temperatura del aire | `2fed5fda-7f1d-406e-a342-20a1d6a5911f` |\n| `air1_humi` | Humedad relativa del aire | `286e55a7-232d-42ba-8c30-219ef28e0bdd` |\n| `non_temp` | Medición por confirmar | `cc9819d2-f7fa-4276-af1e-c07a112beddd` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.f2a3f684-844c-47c4-8353-0fc475b98a2d\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.f2a3f684-844c-47c4-8353-0fc475b98a2d\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.c92a6021-7d9a-4161-941c-97cc9d74824f\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.c92a6021-7d9a-4161-941c-97cc9d74824f\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.2fed5fda-7f1d-406e-a342-20a1d6a5911f\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.2fed5fda-7f1d-406e-a342-20a1d6a5911f\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.286e55a7-232d-42ba-8c30-219ef28e0bdd\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.286e55a7-232d-42ba-8c30-219ef28e0bdd\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.cc9819d2-f7fa-4276-af1e-c07a112beddd\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.cc9819d2-f7fa-4276-af1e-c07a112beddd\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile5** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile5 (`d405bc8c-f869-4eeb-83a1-06f2ae1be82c`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `f2a3f684-844c-47c4-8353-0fc475b98a2d` |\n| 3 y 4 | `soil1_temp` | `c92a6021-7d9a-4161-941c-97cc9d74824f` |\n| 5 y 6 | `soil1_ec` | `ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e` |\n| 7 y 8 | `air1_temp` | `2fed5fda-7f1d-406e-a342-20a1d6a5911f` |\n| 9 y 10 | `air1_humi` | `286e55a7-232d-42ba-8c30-219ef28e0bdd` |\n| 11 y 12 | `non_temp` | `cc9819d2-f7fa-4276-af1e-c07a112beddd` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile5**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"f2a3f684-844c-47c4-8353-0fc475b98a2d\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **03/11/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"f2a3f684-844c-47c4-8353-0fc475b98a2d\"\n    },\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"c92a6021-7d9a-4161-941c-97cc9d74824f\"\n    },\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e\"\n    },\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"2fed5fda-7f1d-406e-a342-20a1d6a5911f\"\n    },\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"286e55a7-232d-42ba-8c30-219ef28e0bdd\"\n    },\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"cc9819d2-f7fa-4276-af1e-c07a112beddd\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile5** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile5**  \n`d405bc8c-f869-4eeb-83a1-06f2ae1be82c`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `f2a3f684-844c-47c4-8353-0fc475b98a2d` |\n| 2 | `soil1_temp` | `c92a6021-7d9a-4161-941c-97cc9d74824f` |\n| 3 | `soil1_ec` | `ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e` |\n| 4 | `air1_temp` | `2fed5fda-7f1d-406e-a342-20a1d6a5911f` |\n| 5 | `air1_humi` | `286e55a7-232d-42ba-8c30-219ef28e0bdd` |\n| 6 | `non_temp` | `cc9819d2-f7fa-4276-af1e-c07a112beddd` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile5** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"d405bc8c-f869-4eeb-83a1-06f2ae1be82c\",\n      \"property_id\": \"f2a3f684-844c-47c4-8353-0fc475b98a2d\",\n      \"count_values\": 1,\n      \"times\": [\"2026-11-03T03:07:47.566Z\"],\n      \"values\": [32.70000076293945]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 | Chile6",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile6**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile6**  \n`5daaa681-939a-46b5-a89a-c542c0fc722c`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `44ab41cb-e55d-46d6-ba37-19f8909c1f25` |\n| `soil1_temp` | Temperatura del suelo | `37c49ab4-efa9-4d3d-b502-75be91805614` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `b65fe71d-e290-4e72-a1c8-4fba107d0637` |\n| `air1_temp` | Temperatura del aire | `6a3b13f3-2056-425a-89e4-f5313ef37985` |\n| `air1_humi` | Humedad relativa del aire | `9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe` |\n| `non_temp` | Medición por confirmar | `1313271c-9eb5-41e1-8ac4-dde85c750d17` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.44ab41cb-e55d-46d6-ba37-19f8909c1f25\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.44ab41cb-e55d-46d6-ba37-19f8909c1f25\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.37c49ab4-efa9-4d3d-b502-75be91805614\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.37c49ab4-efa9-4d3d-b502-75be91805614\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.b65fe71d-e290-4e72-a1c8-4fba107d0637\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.b65fe71d-e290-4e72-a1c8-4fba107d0637\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.6a3b13f3-2056-425a-89e4-f5313ef37985\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.6a3b13f3-2056-425a-89e4-f5313ef37985\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.1313271c-9eb5-41e1-8ac4-dde85c750d17\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.1313271c-9eb5-41e1-8ac4-dde85c750d17\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile6** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile6 (`5daaa681-939a-46b5-a89a-c542c0fc722c`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `44ab41cb-e55d-46d6-ba37-19f8909c1f25` |\n| 3 y 4 | `soil1_temp` | `37c49ab4-efa9-4d3d-b502-75be91805614` |\n| 5 y 6 | `soil1_ec` | `b65fe71d-e290-4e72-a1c8-4fba107d0637` |\n| 7 y 8 | `air1_temp` | `6a3b13f3-2056-425a-89e4-f5313ef37985` |\n| 9 y 10 | `air1_humi` | `9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe` |\n| 11 y 12 | `non_temp` | `1313271c-9eb5-41e1-8ac4-dde85c750d17` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile6**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"44ab41cb-e55d-46d6-ba37-19f8909c1f25\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **11/11/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"44ab41cb-e55d-46d6-ba37-19f8909c1f25\"\n    },\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"37c49ab4-efa9-4d3d-b502-75be91805614\"\n    },\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"b65fe71d-e290-4e72-a1c8-4fba107d0637\"\n    },\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"6a3b13f3-2056-425a-89e4-f5313ef37985\"\n    },\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe\"\n    },\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"1313271c-9eb5-41e1-8ac4-dde85c750d17\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile6** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile6**  \n`5daaa681-939a-46b5-a89a-c542c0fc722c`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `44ab41cb-e55d-46d6-ba37-19f8909c1f25` |\n| 2 | `soil1_temp` | `37c49ab4-efa9-4d3d-b502-75be91805614` |\n| 3 | `soil1_ec` | `b65fe71d-e290-4e72-a1c8-4fba107d0637` |\n| 4 | `air1_temp` | `6a3b13f3-2056-425a-89e4-f5313ef37985` |\n| 5 | `air1_humi` | `9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe` |\n| 6 | `non_temp` | `1313271c-9eb5-41e1-8ac4-dde85c750d17` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile6** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"5daaa681-939a-46b5-a89a-c542c0fc722c\",\n      \"property_id\": \"44ab41cb-e55d-46d6-ba37-19f8909c1f25\",\n      \"count_values\": 1,\n      \"times\": [\"2026-11-11T21:24:06.602Z\"],\n      \"values\": [37.400001525878906]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07 | Chile7",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile7**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile7**  \n`0046f3eb-1543-430c-9e53-b7041f580d62`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `72307351-9227-454e-ad4e-c4be9b05fa38` |\n| `soil1_temp` | Temperatura del suelo | `231eeb55-e3f5-4f19-98e0-3a7274736c82` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `897252fa-8d3c-4842-be0d-311e7decf828` |\n| `air1_temp` | Temperatura del aire | `2790a2a1-dd59-40a8-8020-d9f64485e95e` |\n| `air1_humi` | Humedad relativa del aire | `5040ba1d-2c34-4552-aaa2-e360d9e20b18` |\n| `non_temp` | Medición por confirmar | `ea266cca-d836-4ea6-a46a-d09efb0af9cf` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.72307351-9227-454e-ad4e-c4be9b05fa38\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.72307351-9227-454e-ad4e-c4be9b05fa38\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.231eeb55-e3f5-4f19-98e0-3a7274736c82\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.231eeb55-e3f5-4f19-98e0-3a7274736c82\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.897252fa-8d3c-4842-be0d-311e7decf828\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.897252fa-8d3c-4842-be0d-311e7decf828\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.2790a2a1-dd59-40a8-8020-d9f64485e95e\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.2790a2a1-dd59-40a8-8020-d9f64485e95e\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.5040ba1d-2c34-4552-aaa2-e360d9e20b18\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.5040ba1d-2c34-4552-aaa2-e360d9e20b18\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.ea266cca-d836-4ea6-a46a-d09efb0af9cf\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.ea266cca-d836-4ea6-a46a-d09efb0af9cf\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile7** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile7 (`0046f3eb-1543-430c-9e53-b7041f580d62`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `72307351-9227-454e-ad4e-c4be9b05fa38` |\n| 3 y 4 | `soil1_temp` | `231eeb55-e3f5-4f19-98e0-3a7274736c82` |\n| 5 y 6 | `soil1_ec` | `897252fa-8d3c-4842-be0d-311e7decf828` |\n| 7 y 8 | `air1_temp` | `2790a2a1-dd59-40a8-8020-d9f64485e95e` |\n| 9 y 10 | `air1_humi` | `5040ba1d-2c34-4552-aaa2-e360d9e20b18` |\n| 11 y 12 | `non_temp` | `ea266cca-d836-4ea6-a46a-d09efb0af9cf` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile7**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"72307351-9227-454e-ad4e-c4be9b05fa38\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **19/11/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"72307351-9227-454e-ad4e-c4be9b05fa38\"\n    },\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"231eeb55-e3f5-4f19-98e0-3a7274736c82\"\n    },\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"897252fa-8d3c-4842-be0d-311e7decf828\"\n    },\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"2790a2a1-dd59-40a8-8020-d9f64485e95e\"\n    },\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"5040ba1d-2c34-4552-aaa2-e360d9e20b18\"\n    },\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"ea266cca-d836-4ea6-a46a-d09efb0af9cf\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile7** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile7**  \n`0046f3eb-1543-430c-9e53-b7041f580d62`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `72307351-9227-454e-ad4e-c4be9b05fa38` |\n| 2 | `soil1_temp` | `231eeb55-e3f5-4f19-98e0-3a7274736c82` |\n| 3 | `soil1_ec` | `897252fa-8d3c-4842-be0d-311e7decf828` |\n| 4 | `air1_temp` | `2790a2a1-dd59-40a8-8020-d9f64485e95e` |\n| 5 | `air1_humi` | `5040ba1d-2c34-4552-aaa2-e360d9e20b18` |\n| 6 | `non_temp` | `ea266cca-d836-4ea6-a46a-d09efb0af9cf` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile7** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"0046f3eb-1543-430c-9e53-b7041f580d62\",\n      \"property_id\": \"72307351-9227-454e-ad4e-c4be9b05fa38\",\n      \"count_values\": 1,\n      \"times\": [\"2026-11-19T13:13:23.429Z\"],\n      \"values\": [21]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08 | Chile8",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile8**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile8**  \n`54ddf55b-a471-4df9-b759-2226cf0ab921`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `b856708b-04e8-4e13-9bb1-1e13eb4725ed` |\n| `soil1_temp` | Temperatura del suelo | `3a4d374e-7102-4d47-bedd-f10e03528246` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `fdff112a-b5ee-40ed-8a12-5697cbf47662` |\n| `air1_temp` | Temperatura del aire | `6378e36c-1d18-4bd8-9e3d-888c97e5a10d` |\n| `air1_humi` | Humedad relativa del aire | `1b1ab899-1737-41c1-b48c-b197cb2fec4c` |\n| `non_temp` | Medición por confirmar | `26957f6f-2077-4d3b-929d-1f096d1b8571` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.b856708b-04e8-4e13-9bb1-1e13eb4725ed\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.b856708b-04e8-4e13-9bb1-1e13eb4725ed\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.3a4d374e-7102-4d47-bedd-f10e03528246\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.3a4d374e-7102-4d47-bedd-f10e03528246\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.fdff112a-b5ee-40ed-8a12-5697cbf47662\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.fdff112a-b5ee-40ed-8a12-5697cbf47662\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.6378e36c-1d18-4bd8-9e3d-888c97e5a10d\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.6378e36c-1d18-4bd8-9e3d-888c97e5a10d\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.1b1ab899-1737-41c1-b48c-b197cb2fec4c\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.1b1ab899-1737-41c1-b48c-b197cb2fec4c\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.26957f6f-2077-4d3b-929d-1f096d1b8571\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.26957f6f-2077-4d3b-929d-1f096d1b8571\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile8** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile8 (`54ddf55b-a471-4df9-b759-2226cf0ab921`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `b856708b-04e8-4e13-9bb1-1e13eb4725ed` |\n| 3 y 4 | `soil1_temp` | `3a4d374e-7102-4d47-bedd-f10e03528246` |\n| 5 y 6 | `soil1_ec` | `fdff112a-b5ee-40ed-8a12-5697cbf47662` |\n| 7 y 8 | `air1_temp` | `6378e36c-1d18-4bd8-9e3d-888c97e5a10d` |\n| 9 y 10 | `air1_humi` | `1b1ab899-1737-41c1-b48c-b197cb2fec4c` |\n| 11 y 12 | `non_temp` | `26957f6f-2077-4d3b-929d-1f096d1b8571` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile8**, `soil1_wet` devolvió 852 lecturas en el primer tramo y 567 en el segundo. Este ejemplo real muestra los campos principales de una consulta más corta, de 12:00 a 12:10 UTC del 12 de diciembre.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"b856708b-04e8-4e13-9bb1-1e13eb4725ed\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-12T12:10:00Z\",\n      \"count_values\": 2,\n      \"times\": [\n        \"2026-12-12T12:02:37.256308755Z\",\n        \"2026-12-12T12:07:43.223721229Z\"\n      ],\n      \"values\": [41.099998474121094, 41.099998474121094]\n    }\n  ]\n}\n```\n\nAquí `count_values` vale `2` porque llegaron dos lecturas. La primera es `values[0]` y su fecha es `times[0]`. Al unir los tramos, ordena los pares por fecha y revisa si se repite la lectura del límite. Las fechas pueden llegar en orden ascendente incluso con `DESC`.\n\nSi `status` es `ok`, `count_values` vale `0` y las listas están vacías, ese tramo no tiene lecturas. Revisa también el otro tramo.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"b856708b-04e8-4e13-9bb1-1e13eb4725ed\"\n    },\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"3a4d374e-7102-4d47-bedd-f10e03528246\"\n    },\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"fdff112a-b5ee-40ed-8a12-5697cbf47662\"\n    },\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"6378e36c-1d18-4bd8-9e3d-888c97e5a10d\"\n    },\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"1b1ab899-1737-41c1-b48c-b197cb2fec4c\"\n    },\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"26957f6f-2077-4d3b-929d-1f096d1b8571\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile8** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile8**  \n`54ddf55b-a471-4df9-b759-2226cf0ab921`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `b856708b-04e8-4e13-9bb1-1e13eb4725ed` |\n| 2 | `soil1_temp` | `3a4d374e-7102-4d47-bedd-f10e03528246` |\n| 3 | `soil1_ec` | `fdff112a-b5ee-40ed-8a12-5697cbf47662` |\n| 4 | `air1_temp` | `6378e36c-1d18-4bd8-9e3d-888c97e5a10d` |\n| 5 | `air1_humi` | `1b1ab899-1737-41c1-b48c-b197cb2fec4c` |\n| 6 | `non_temp` | `26957f6f-2077-4d3b-929d-1f096d1b8571` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile8** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"54ddf55b-a471-4df9-b759-2226cf0ab921\",\n      \"property_id\": \"b856708b-04e8-4e13-9bb1-1e13eb4725ed\",\n      \"count_values\": 1,\n      \"times\": [\"2026-12-17T13:29:50.859Z\"],\n      \"values\": [40.70000076293945]\n    }\n  ]\n}\n```\n\nAquí `count_values: 1` indica que hay una lectura. Su fecha está en `times[0]` y su valor en `values[0]`. Si el valor fuera `0`, seguiría siendo una lectura registrada.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09 | Chile add 1",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile add 1**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile add 1**  \n`85f08a19-b31e-4103-9600-4e1442fa1ce7`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e` |\n| `soil1_temp` | Temperatura del suelo | `c113ae76-b415-426e-a1cd-6d570798f04b` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `31205c58-b744-43fc-8db9-9059716d0a83` |\n| `air1_temp` | Temperatura del aire | `859e5da4-220c-4d35-87f9-2bf8abdc8dc3` |\n| `air1_humi` | Humedad relativa del aire | `eb02cce0-52eb-4a52-8f3e-c55109ed2d29` |\n| `non_temp` | Medición por confirmar | `173a13af-2351-454e-b37c-790d6f1ff194` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.c113ae76-b415-426e-a1cd-6d570798f04b\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.c113ae76-b415-426e-a1cd-6d570798f04b\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.31205c58-b744-43fc-8db9-9059716d0a83\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.31205c58-b744-43fc-8db9-9059716d0a83\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.859e5da4-220c-4d35-87f9-2bf8abdc8dc3\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.859e5da4-220c-4d35-87f9-2bf8abdc8dc3\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.eb02cce0-52eb-4a52-8f3e-c55109ed2d29\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.eb02cce0-52eb-4a52-8f3e-c55109ed2d29\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.173a13af-2351-454e-b37c-790d6f1ff194\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.173a13af-2351-454e-b37c-790d6f1ff194\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile add 1** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile add 1 (`85f08a19-b31e-4103-9600-4e1442fa1ce7`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e` |\n| 3 y 4 | `soil1_temp` | `c113ae76-b415-426e-a1cd-6d570798f04b` |\n| 5 y 6 | `soil1_ec` | `31205c58-b744-43fc-8db9-9059716d0a83` |\n| 7 y 8 | `air1_temp` | `859e5da4-220c-4d35-87f9-2bf8abdc8dc3` |\n| 9 y 10 | `air1_humi` | `eb02cce0-52eb-4a52-8f3e-c55109ed2d29` |\n| 11 y 12 | `non_temp` | `173a13af-2351-454e-b37c-790d6f1ff194` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile add 1**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **09/04/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e\"\n    },\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"c113ae76-b415-426e-a1cd-6d570798f04b\"\n    },\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"31205c58-b744-43fc-8db9-9059716d0a83\"\n    },\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"859e5da4-220c-4d35-87f9-2bf8abdc8dc3\"\n    },\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"eb02cce0-52eb-4a52-8f3e-c55109ed2d29\"\n    },\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"173a13af-2351-454e-b37c-790d6f1ff194\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile add 1** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile add 1**  \n`85f08a19-b31e-4103-9600-4e1442fa1ce7`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e` |\n| 2 | `soil1_temp` | `c113ae76-b415-426e-a1cd-6d570798f04b` |\n| 3 | `soil1_ec` | `31205c58-b744-43fc-8db9-9059716d0a83` |\n| 4 | `air1_temp` | `859e5da4-220c-4d35-87f9-2bf8abdc8dc3` |\n| 5 | `air1_humi` | `eb02cce0-52eb-4a52-8f3e-c55109ed2d29` |\n| 6 | `non_temp` | `173a13af-2351-454e-b37c-790d6f1ff194` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile add 1** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"85f08a19-b31e-4103-9600-4e1442fa1ce7\",\n      \"property_id\": \"6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e\",\n      \"count_values\": 1,\n      \"times\": [\"2026-04-09T03:36:54.284Z\"],\n      \"values\": [0]\n    }\n  ]\n}\n```\n\nAquí `count_values` vale `1`. Hay una lectura del **09/04/2026** en `times[0]` y su valor en `values[0]` es `0`. Ese cero es el valor que guardó Arduino.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10 | Chile add 2",
+      "description": "En esta carpeta puedes consultar las seis variables seleccionadas para la estación **Chile add 2**. Usa **Históricos** para ver cómo cambiaron durante cinco días o **Últimos datos** para conocer el último valor y la fecha de cada medición.\n\nArduino Cloud identifica la estación con el `thing_id` y cada variable con un `property_id`. Por ejemplo, la humedad del suelo se llama `soil1_wet` en todas las estaciones, pero su identificador cambia en cada una.\n\n**Identificador de Chile add 2**  \n`446aac41-ed71-4287-bc3a-7ff558e81874`\n\n| Variable | Descripción | property_id |\n| --- | --- | --- |\n| `soil1_wet` | Humedad del suelo | `2f5c5654-d01e-4f47-998e-d606d07ba3da` |\n| `soil1_temp` | Temperatura del suelo | `a29fe948-10d8-47b8-ad86-ab7113a4780b` |\n| `soil1_ec` | Conductividad eléctrica del suelo | `bbb1a20e-c347-49f7-8653-3c702ccdf6f8` |\n| `air1_temp` | Temperatura del aire | `65f33b1b-7a82-4ace-bc52-5c9941558759` |\n| `air1_humi` | Humedad relativa del aire | `b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d` |\n| `non_temp` | Medición por confirmar | `3968b698-a592-422d-a368-7eeae8953793` |\n\nLas seis variables son de tipo `FLOAT`. Falta confirmar sus unidades y el significado de `non_temp`.",
+      "item": [
+        {
+          "name": "01 | Históricos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resp_version\": 1,\n  \"requests\": [\n    {\n      \"q\": \"property.2f5c5654-d01e-4f47-998e-d606d07ba3da\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.2f5c5654-d01e-4f47-998e-d606d07ba3da\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.a29fe948-10d8-47b8-ad86-ab7113a4780b\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.a29fe948-10d8-47b8-ad86-ab7113a4780b\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.bbb1a20e-c347-49f7-8653-3c702ccdf6f8\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.bbb1a20e-c347-49f7-8653-3c702ccdf6f8\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.65f33b1b-7a82-4ace-bc52-5c9941558759\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.65f33b1b-7a82-4ace-bc52-5c9941558759\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n\n    {\n      \"q\": \"property.3968b698-a592-422d-a368-7eeae8953793\",\n      \"from\": \"2026-12-12T12:00:00Z\",\n      \"to\": \"2026-12-15T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    },\n    {\n      \"q\": \"property.3968b698-a592-422d-a368-7eeae8953793\",\n      \"from\": \"2026-12-15T12:00:00Z\",\n      \"to\": \"2026-12-17T12:00:00Z\",\n      \"sort\": \"DESC\",\n      \"series_limit\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw"
+              ]
+            },
+            "description": "Esta consulta muestra cómo cambiaron las seis variables de **Chile add 2** durante cinco días. El ejemplo abarca desde el **12 de diciembre de 2026 a las 09:00** hasta el **17 de diciembre a las 09:00**, hora de Santiago.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` reúne los bloques de consulta. El campo `q` selecciona una variable con el prefijo `property.` seguido de su `property_id`. El `thing_id` de Chile add 2 (`446aac41-ed71-4287-bc3a-7ff558e81874`) se usa para identificar la estación en la respuesta.\n\n`from` y `to` indican el inicio y el término en UTC. La `Z` marca esa zona horaria. Como `series_limit` admite hasta 1000 lecturas por bloque, cada variable se consulta en dos tramos consecutivos.\n\nEl primer tramo va de `2026-12-12T12:00:00Z` a `2026-12-15T12:00:00Z`. El segundo comienza en ese mismo instante y termina el `2026-12-17T12:00:00Z`.\n\nAl cambiar las fechas, usa el mismo instante para cerrar el primer tramo y abrir el segundo. `sort` solicita orden descendente (`DESC`) o ascendente (`ASC`). Mantén `resp_version` en `1` para usar esta versión de la respuesta.\n\nPara elegir variables, conserva ambos bloques de cada una. Por ejemplo, para consultar solo la humedad del suelo, deja los bloques 1 y 2.\n\n| Bloques | Variable | property_id |\n| --- | --- | --- |\n| 1 y 2 | `soil1_wet` | `2f5c5654-d01e-4f47-998e-d606d07ba3da` |\n| 3 y 4 | `soil1_temp` | `a29fe948-10d8-47b8-ad86-ab7113a4780b` |\n| 5 y 6 | `soil1_ec` | `bbb1a20e-c347-49f7-8653-3c702ccdf6f8` |\n| 7 y 8 | `air1_temp` | `65f33b1b-7a82-4ace-bc52-5c9941558759` |\n| 9 y 10 | `air1_humi` | `b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d` |\n| 11 y 12 | `non_temp` | `3968b698-a592-422d-a368-7eeae8953793` |\n\n### Cómo leer la respuesta\n\nEl JSON contiene la versión del formato (`resp_version`) y la lista de resultados (`responses`). Con los 12 bloques originales recibirás dos resultados por variable. Identifica la variable por `property_id` y el tramo por `from_date` y `to_date`.\n\nEn **Chile add 2**, los 12 resultados llegaron sin lecturas. Este extracto muestra el primer tramo de `soil1_wet`.\n\n```json\n{\n  \"resp_version\": 1,\n  \"responses\": [\n    {\n      \"status\": \"ok\",\n      \"property_name\": \"soil1_wet\",\n      \"property_id\": \"2f5c5654-d01e-4f47-998e-d606d07ba3da\",\n      \"from_date\": \"2026-12-12T12:00:00Z\",\n      \"to_date\": \"2026-12-15T12:00:00Z\",\n      \"count_values\": 0,\n      \"times\": [],\n      \"values\": []\n    }\n  ]\n}\n```\n\nEl tramo se consultó correctamente (`status: \"ok\"`). El conteo es cero y las listas están vacías. Al abrir **Últimos datos**, la lectura más reciente de `soil1_wet` era del **09/04/2026**. Puedes consultar un período que incluya esa fecha.\n\nSi hay lecturas, cada fecha de `times` corresponde al valor de la misma posición en `values`. Al unir los tramos, ordena los pares por fecha y revisa el punto de unión, incluso si pediste `DESC`.\n\nSi `count_values` llega a 1000, acorta el intervalo para comprobar si quedan lecturas. Si `status` indica un error, revisa `message` antes de interpretar el conteo."
+          },
+          "response": []
+        },
+        {
+          "name": "02 | Últimos datos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "description": "El script de la colección obtiene el token antes del envío."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "description": "El cuerpo de la consulta es JSON."
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "description": "Solicita una respuesta en JSON."
+              },
+              {
+                "key": "X-Organization",
+                "value": "{{organization_id}}",
+                "disabled": true,
+                "description": "Activa esta fila solo si tu cuenta requiere una organización y completaste organization_id."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requests\": [\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"2f5c5654-d01e-4f47-998e-d606d07ba3da\"\n    },\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"a29fe948-10d8-47b8-ad86-ab7113a4780b\"\n    },\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"bbb1a20e-c347-49f7-8653-3c702ccdf6f8\"\n    },\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"65f33b1b-7a82-4ace-bc52-5c9941558759\"\n    },\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d\"\n    },\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"3968b698-a592-422d-a368-7eeae8953793\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue",
+              "protocol": "https",
+              "host": [
+                "api2",
+                "arduino",
+                "cc"
+              ],
+              "path": [
+                "iot",
+                "v2",
+                "series",
+                "batch_query_raw",
+                "lastvalue"
+              ]
+            },
+            "description": "Esta consulta devuelve el último valor de cada una de las seis variables de **Chile add 2** y la fecha en que se registró. Sirve para comprobar si hay mediciones recientes o si la estación dejó de transmitir.\n\n`POST https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue`\n\n### Cómo editar el Body\n\nEn **Body → raw → JSON**, `requests` contiene un bloque por variable. El `thing_id` identifica la estación y se repite en los seis bloques. El `property_id` indica qué medición quieres leer, por ejemplo, la temperatura del aire.\n\n**Identificador de Chile add 2**  \n`446aac41-ed71-4287-bc3a-7ff558e81874`\n\nPara consultar solo la temperatura del aire, conserva el bloque 4. Para incluir también la humedad relativa del aire, conserva los bloques 4 y 5. Esta consulta entrega como máximo una lectura por variable y no requiere fechas ni `series_limit`.\n\n| Bloque | Variable | property_id |\n| --- | --- | --- |\n| 1 | `soil1_wet` | `2f5c5654-d01e-4f47-998e-d606d07ba3da` |\n| 2 | `soil1_temp` | `a29fe948-10d8-47b8-ad86-ab7113a4780b` |\n| 3 | `soil1_ec` | `bbb1a20e-c347-49f7-8653-3c702ccdf6f8` |\n| 4 | `air1_temp` | `65f33b1b-7a82-4ace-bc52-5c9941558759` |\n| 5 | `air1_humi` | `b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d` |\n| 6 | `non_temp` | `3968b698-a592-422d-a368-7eeae8953793` |\n\n### Cómo leer la respuesta\n\nEl campo `status` indica el estado general de la consulta. La lista `responses` contiene un resultado por variable. Busca la estación por `thing_id` y la variable por `property_id`.\n\nEste extracto muestra solo la humedad del suelo (`soil1_wet`) de **Chile add 2** en la prueba del 17 de diciembre de 2026.\n\n```json\n{\n  \"status\": \"ok\",\n  \"responses\": [\n    {\n      \"thing_id\": \"446aac41-ed71-4287-bc3a-7ff558e81874\",\n      \"property_id\": \"2f5c5654-d01e-4f47-998e-d606d07ba3da\",\n      \"count_values\": 1,\n      \"times\": [\"2026-04-09T03:33:16.37Z\"],\n      \"values\": [0]\n    }\n  ]\n}\n```\n\nAquí `count_values` vale `1`. Hay una lectura del **09/04/2026** en `times[0]` y su valor en `values[0]` es `0`. Ese cero es el valor que guardó Arduino.\n\nLas fechas siguen el formato RFC 3339. La `Z` al final indica UTC. Cada variable puede tener una fecha distinta. Esta consulta busca la última lectura guardada, aunque sea anterior al período de **Históricos**.\n\nSi `count_values` vale `0` o las listas están vacías, deja el dato como ausente. Evita rellenarlo con cero. Si falta el `property_id` esperado en `responses`, revisa el identificador antes de usar el resultado."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

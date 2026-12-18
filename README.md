@@ -493,7 +493,7 @@ Después de consultar el **Historial**, abre la vista **Tabla** y elige **Humeda
 > El filtro y la calibración ya funcionan en la página. Estamos evaluando si en los huertos dan resultados similares a los obtenidos en el laboratorio con Chile3 y Chile7.
 
 <p align="center">
-  <a href="./imagenes/html03.webp"><img src="./imagenes/html03.webp" alt="Humedad del suelo en Los Peumos · Chile2. Lecturas originales en gris y comparación de las curvas filtrada en azul y calibrada en rojo" width="780"></a>
+  <a href="./imagenes/html03.png"><img src="./imagenes/html03.png" alt="Humedad del suelo en Los Peumos · Chile2. Lecturas originales en gris y comparación de las curvas filtrada en azul y calibrada en rojo" width="780"></a>
 </p>
 
 *En este ejemplo de Los Peumos, el filtro conservó 4.132 de las 4.254 lecturas de humedad del suelo y descartó 122. Las casillas permiten mostrar u ocultar cada curva.*

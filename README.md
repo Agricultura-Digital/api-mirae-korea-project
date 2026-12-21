@@ -4,6 +4,8 @@ Este repositorio documenta cómo consultar en **Arduino Cloud** las mediciones d
 
 La [colección de Postman](#postman) permite examinar los parámetros de cada solicitud y la respuesta de la API en formato JSON. Desde la [página HTML](#html) puedes elegir una estación en el mapa, graficar sus mediciones y descargar los datos. También puedes [comparar la humedad del suelo](#html-resultados) antes y después de aplicar el filtro y la calibración.
 
+Para revisar la red, consulta el [gráfico semanal](#comunicacion-semanal), el [diagnóstico por estación](#estado-actual) y la [bitácora de intervenciones](#bitacora).
+
 Para consultar Arduino Cloud necesitas las credenciales `client_id` y `client_secret`, que se entregan por separado.
 
 <a id="indice"></a>
@@ -56,27 +58,27 @@ Para consultar Arduino Cloud necesitas las credenciales `client_id` y `client_se
 
 ## 1. Estaciones MIRAE
 
-Las estaciones MIRAE permiten seguir las condiciones del ambiente y del suelo en los huertos. La red descrita en esta guía reúne 8 equipos en cuatro predios ubicados entre las regiones de Biobío y Maule: dos en INDEF comuna de Los Ángeles, dos en Las Nieves comuna de Pinto, tres en Los Peumos comuna de Linares y uno en Santa Rosa comuna de Chillán. También incluye dos equipos utilizados en el Laboratorio Quilamapu para ensayos de sensores de humedad del suelo, que próximamente serán intalados en terreno.
+Las estaciones MIRAE permiten seguir las condiciones del ambiente y del suelo en los huertos. La red descrita en esta guía reúne 8 equipos en cuatro predios ubicados entre las regiones de Biobío y Maule: dos en INDEF comuna de Los Ángeles, dos en Las Nieves comuna de Pinto, tres en Los Peumos comuna de Linares y uno en Santa Rosa comuna de Chillán. También incluye dos equipos utilizados en el Laboratorio Quilamapu para ensayos de sensores de humedad del suelo, que próximamente serán instalados en terreno.
 
 En terreno, la instalación cuenta con un mástil, un panel solar y un gabinete para los equipos. El panel y la batería permiten mantener su funcionamiento durante el día y la noche.
 
-Las mediciones llegan al servidor de MIRAE y se pueden consultar mediante una API desarrollada por la empresa. En esta guía se describen, desarrollan y prueban dos métodos para acceder a la API: usando la herramienta Postman o una interfaz en HTML y javascript que se ha desarrollado.
+Las estaciones MIRAE envían sus mediciones a Arduino Cloud. Esta guía explica cómo consultar la API desde Postman y desde la interfaz HTML desarrollada para el proyecto.
 
-Para observar los parámetros ambientales las estaciones cuentan con un sensor RS485, este se encarga de detectar temperatura del aire y humedad relativa. También se utiliza un sensor infrarrojo RS485 para la determinación de temperatura de hoja. En cuanto los parámetros de suelo, se utiliza un sensor de suelo que mide temperatura de suelo, humedad de suelo y conductividad de suelo.
+El sensor ambiental RS485 mide la temperatura y la humedad relativa del aire. El sensor infrarrojo RS485 mide la temperatura de la hoja. El sensor de suelo registra la temperatura, la humedad y la conductividad eléctrica.
 
 <table>
   <tr>
-    <td align="center" width="33%">
-      <strong>Sensor ambiental</strong><br>
-      <a href="./imagenes/sensor01.png"><img src="./imagenes/sensor01.png" alt="Sensor de parámetros ambientales" width="350"></a>
+    <td align="center" valign="top" width="33%">
+      <a href="./imagenes/sensor01.png"><img src="./imagenes/sensor01.png" alt="Sensor de temperatura y humedad relativa del aire" width="280"></a><br>
+      <strong>Figura 1.</strong> Sensor ambiental RS485.
     </td>
-    <td align="center" width="33%">
-      <strong>Sensor infrarrojo</strong><br>
-      <a href="./imagenes/sensor02.png"><img src="./imagenes/sensor02.png" alt="Sensor infrarrojo" width="350"></a>
+    <td align="center" valign="top" width="33%">
+      <a href="./imagenes/sensor02.png"><img src="./imagenes/sensor02.png" alt="Sensor infrarrojo de temperatura foliar" width="280"></a><br>
+      <strong>Figura 2.</strong> Sensor infrarrojo RS485 para medir la temperatura de la hoja.
     </td>
-    <td align="center" width="33%">
-      <strong>Sensor de suelo</strong><br>
-      <a href="./imagenes/sensor03.png"><img src="./imagenes/sensor03.png" alt="Sensor de suelo" width="400"></a>
+    <td align="center" valign="top" width="33%">
+      <a href="./imagenes/sensor03.png"><img src="./imagenes/sensor03.png" alt="Sensor de suelo MIRAE" width="310"></a><br>
+      <strong>Figura 3.</strong> Sensor de humedad, temperatura y conductividad eléctrica del suelo.
     </td>
   </tr>
 </table>
@@ -85,28 +87,28 @@ Para observar los parámetros ambientales las estaciones cuentan con un sensor R
 
 ### 1.1. Ubicación de las estaciones en terreno
 
-<details>
+<details open>
 <summary><strong>Ver los mapas de los cuatro predios</strong></summary>
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <strong>INDEF</strong><br>
-      <a href="./imagenes/mirae_indef.png"><img src="./imagenes/mirae_indef.png" alt="Mapa de las estaciones MIRAE en INDEF" width="350"></a>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/mirae_indef.png"><img src="./imagenes/mirae_indef.png" alt="Ubicación de las dos estaciones de INDEF" width="387"></a><br>
+      <strong>Figura 4.</strong> INDEF, Los Ángeles. Estaciones Chile4 y Chile8.
     </td>
-    <td align="center" width="50%">
-      <strong>Las Nieves</strong><br>
-      <a href="./imagenes/mirae_las_nieves.png"><img src="./imagenes/mirae_las_nieves.png" alt="Mapa de las dos estaciones MIRAE en Las Nieves" width="350"></a>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/mirae_las_nieves.png"><img src="./imagenes/mirae_las_nieves.png" alt="Ubicación de las dos estaciones de Las Nieves" width="387"></a><br>
+      <strong>Figura 5.</strong> Las Nieves, Pinto. Estaciones Chile3 y Chile7.
     </td>
   </tr>
   <tr>
-    <td align="center">
-      <strong>Los Peumos</strong><br>
-      <a href="./imagenes/mirae_los_peumos.png"><img src="./imagenes/mirae_los_peumos.png" alt="Mapa de las estaciones MIRAE en Los Peumos" width="350"></a>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/mirae_los_peumos.png"><img src="./imagenes/mirae_los_peumos.png" alt="Ubicación de las tres estaciones de Los Peumos" width="387"></a><br>
+      <strong>Figura 6.</strong> Los Peumos, Linares. Estaciones Chile2, Chile5 y Chile6.
     </td>
-    <td align="center">
-      <strong>Santa Rosa</strong><br>
-      <a href="./imagenes/mirae_santa_rosa.png"><img src="./imagenes/mirae_santa_rosa.png" alt="Mapa de la estación MIRAE en Santa Rosa" width="350"></a>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/mirae_santa_rosa.png"><img src="./imagenes/mirae_santa_rosa.png" alt="Ubicación de la estación de Santa Rosa" width="387"></a><br>
+      <strong>Figura 7.</strong> Santa Rosa, Chillán. Estación Chile.
     </td>
   </tr>
 </table>
@@ -117,30 +119,115 @@ Para observar los parámetros ambientales las estaciones cuentan con un sensor R
 
 ### 1.2. Estado de comunicación de la última semana
 
-**Esta sección se actualizará próximamente.** El reporte semanal mostrará cuándo transmitió cada estación y en qué momentos faltaron lecturas.
+![Última revisión del 21/12/2026](https://img.shields.io/badge/Última_revisión-21%2F12%2F2026-007ec6)
+
+Arduino Cloud registró **16.270 lecturas únicas** en siete días. El gráfico incluye las ocho estaciones MIRAE en terreno. Los dos equipos del Laboratorio Quilamapu se revisan por separado.
+
+El reporte abarca **168 horas**, desde el 14/12/2026 a las 12:40:47 hasta el 21/12/2026 a las 12:40:47, hora de Chile (UTC−3).
+
+<p align="center">
+  <a href="./imagenes/estado-estaciones-mirae.png"><img src="./imagenes/estado-estaciones-mirae.png" alt="Gráfico semanal de MIRAE. Chile4, Chile5, Chile6 y Chile8 tenían lecturas recientes. Chile2 dejó de enviar y Chile, Chile3 y Chile7 no registraron datos en la semana." width="1000"></a>
+</p>
+
+**Figura 8.** Continuidad de los envíos de las ocho estaciones MIRAE entre el 14 y el 21 de diciembre de 2026. La columna derecha muestra la última lectura de cada equipo dentro del período.
+
+**Cómo leer el gráfico**
+
+- **Verde** indica que entre una lectura y la siguiente transcurrieron 15 minutos o menos.
+- **Rojo** marca un intervalo de más de 15 minutos entre dos lecturas.
+- **Amarillo** indica que pasaron más de 15 minutos desde la última lectura hasta el corte sin que se recibiera otra.
+- **Gris** cubre el período anterior al primer registro. Si ocupa toda la fila, no hay lecturas en los siete días.
+
+Consulta el [diagnóstico de cada estación](#estado-actual) y su [bitácora](#bitacora) para interpretar los intervalos sin datos.
 
 <a id="estado-actual"></a>
 
 ### 1.3. Estado actual de las estaciones
 
-**Esta sección se actualizará próximamente.** El estado de comunicación de los diez equipos está pendiente de revisión. El nombre de cada estación enlaza con su registro en la [bitácora](#bitacora).
+![Última revisión del 21/12/2026](https://img.shields.io/badge/Última_revisión-21%2F12%2F2026-007ec6)
 
-| Predio o ubicación | Estación | Última lectura en hora de Chile | Estado |
+Al cierre del **21 de diciembre de 2026 a las 12:40:47**, cuatro estaciones estaban en línea. **Chile2** llevaba 2 h 27 min sin transmitir. **Chile, Chile3 y Chile7** no registraron lecturas en toda la semana.
+
+Una estación figura **EN LÍNEA** si su última lectura tenía 15 minutos o menos al cierre. Figura **FUERA DE LÍNEA** si la lectura era más antigua o si no hubo registros en toda la semana. La causa de una interrupción requiere verificación en terreno.
+
+**Cuadro 1.** Estado de las estaciones MIRAE al corte del reporte. Selecciona una estación para ver su diagnóstico.
+
+| Predio o ubicación | Estación | Última lectura (hora de Chile) | Estado al corte |
 | --- | --- | --- | --- |
-| INDEF | [`Chile4`](#registro-chile4) | — | Por revisar |
-| INDEF | [`Chile8`](#registro-chile8) | — | Por revisar |
-| Las Nieves | [`Chile3`](#registro-chile3) | — | Por revisar |
-| Las Nieves | [`Chile7`](#registro-chile7) | — | Por revisar |
-| Los Peumos | [`Chile2`](#registro-chile2) | — | Por revisar |
-| Los Peumos | [`Chile5`](#registro-chile5) | — | Por revisar |
-| Los Peumos | [`Chile6`](#registro-chile6) | — | Por revisar |
-| Santa Rosa | [`Chile`](#registro-chile) | — | Por revisar |
-| Laboratorio Quilamapu | [`Chile add 1`](#registro-chile-add-1) | — | Por revisar |
-| Laboratorio Quilamapu | [`Chile add 2`](#registro-chile-add-2) | — | Por revisar |
+| INDEF | [Chile4](#actual-chile4) | 21/12/2026 12:39:51 | En línea |
+| INDEF | [Chile8](#actual-chile8) | 21/12/2026 12:39:16 | En línea |
+| Las Nieves | [Chile3](#actual-chile3) | Sin registros | Fuera de línea |
+| Las Nieves | [Chile7](#actual-chile7) | Sin registros | Fuera de línea |
+| Los Peumos | [Chile2](#actual-chile2) | 21/12/2026 10:13:30 | Fuera de línea |
+| Los Peumos | [Chile5](#actual-chile5) | 21/12/2026 12:39:54 | En línea |
+| Los Peumos | [Chile6](#actual-chile6) | 21/12/2026 12:39:32 | En línea |
+| Santa Rosa | [Chile](#actual-chile) | Sin registros | Fuera de línea |
+<a id="actual-chile4"></a>
 
-Mientras se actualiza la tabla, puedes consultar **Últimos datos** en la [página HTML](#html-consultar) y revisar la fecha y hora de cada variable.
+#### INDEF · Chile4 ![EN LÍNEA](https://img.shields.io/badge/EN_LÍNEA-22863a)
 
-<a id="diccionario-api"></a>
+Mantuvo la continuidad de las lecturas durante los siete días. La última lectura fue a las **12:39:51**, 56 segundos antes del corte.
+
+[Ver bitácora de Chile4](#registro-chile4) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile8"></a>
+
+#### INDEF · Chile8 ![EN LÍNEA](https://img.shields.io/badge/EN_LÍNEA-22863a)
+
+Registró lecturas durante toda la semana sin interrupciones superiores a 15 minutos. La última lectura fue a las **12:39:16**.
+
+[Ver bitácora de Chile8](#registro-chile8) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile3"></a>
+
+#### Las Nieves · Chile3 ![FUERA DE LÍNEA](https://img.shields.io/badge/FUERA_DE_LÍNEA-d73a49)
+
+Resolver temas de comunicación con el módem.
+
+[Ver bitácora de Chile3](#registro-chile3) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile7"></a>
+
+#### Las Nieves · Chile7 ![FUERA DE LÍNEA](https://img.shields.io/badge/FUERA_DE_LÍNEA-d73a49)
+
+Resolver temas de comunicación con el módem.
+
+[Ver bitácora de Chile7](#registro-chile7) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile2"></a>
+
+#### Los Peumos · Chile2 ![FUERA DE LÍNEA](https://img.shields.io/badge/FUERA_DE_LÍNEA-d73a49)
+
+Esta estación al momento de la visita el Jueves 17 de diciembre tenia conexión, sin embargo la perdió a las 10 AM el 21 de diciembre.
+
+[Ver bitácora de Chile2](#registro-chile2) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile5"></a>
+
+#### Los Peumos · Chile5 ![EN LÍNEA](https://img.shields.io/badge/EN_LÍNEA-22863a)
+
+Se realizó una visita a terreno el día Jueves  17 de diciembre y se reconfiguró la conexión Wifi en la tarjeta MIRAE.
+
+[Ver bitácora de Chile5](#registro-chile5) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile6"></a>
+
+#### Los Peumos · Chile6 ![EN LÍNEA](https://img.shields.io/badge/EN_LÍNEA-22863a)
+
+Se realizó una visita a terreno el día Jueves  17 de diciembre y se reconfiguró la conexión Wifi en la tarjeta MIRAE.
+
+[Ver bitácora de Chile6](#registro-chile6) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile"></a>
+
+#### Santa Rosa · Chile ![FUERA DE LÍNEA](https://img.shields.io/badge/FUERA_DE_LÍNEA-d73a49)
+
+La estación de Santa Rosa deberá volver a instalarse, originalmente esta tarjeta presento problemas en laboratorio. [historial anterior al 14/12](#html-consultar).
+
+[Ver bitácora de Chile](#registro-chile) · [Volver al resumen](#estado-actual)
+
+<a id="actual-chile-add-1"></a>
+
 
 ## 2. Diccionario de la API
 
@@ -148,7 +235,7 @@ Esta sección reúne los identificadores de las estaciones, las propiedades de m
 
 La base de la API utilizada por la colección es [https://api2.arduino.cc/iot/](https://api2.arduino.cc/iot/). Para autenticarse, la colección no utiliza una API Key manual en cabecera: gestiona el acceso automáticamente mediante Client Credentials ([https://api2.arduino.cc/iot/v1/clients/token](https://api2.arduino.cc/iot/v1/clients/token)) a partir de client_id y client_secret (y organization_id si corresponde), configurados en las Variables de la colección y entregados de forma externa.
 
-La API trabaja con marcas de tiempo en formato ISO 8601 UTC (por ejemplo, AAAA-MM-DDTHH:mm:ssZ o con milisegundos y Z). En las consultas históricas (01 | Históricos (estación + variable + período)), las fechas de inicio y término (from_utc y to_utc) deben indicarse en UTC (por ejemplo, convirtiendo la hora local de Chile continental, como UTC−3 en las fechas de ejemplo). En las respuestas, el JSON entrega las marcas de tiempo en times en UTC, mientras que el script de Visualize y Console convierte las fechas a la zona horaria de Santiago (America/Santiago) para facilitar su lectura.
+La API trabaja con marcas de tiempo en formato ISO 8601 UTC (por ejemplo, AAAA-MM-DDTHH:mm:ssZ o con milisegundos y Z). En las consultas históricas, las fechas de inicio y término se indican en UTC. El campo `times` de la respuesta también conserva las fechas en UTC. El [cuadro 9](#postman-version-anterior) describe cómo se presentaba la hora de Santiago en la versión anterior de la colección.
 
 > **Colección v04**
 >
@@ -159,6 +246,8 @@ La API trabaja con marcas de tiempo en formato ISO 8601 UTC (por ejemplo, AAAA-M
 ### 2.1. Estación e identificador API
 
 Arduino Cloud identifica cada estación con un `thing_id` y cada variable de esa estación con un `property_id`. En el HTML basta con elegir el nombre del equipo.
+
+**Cuadro 2.** Predios, nombres e identificadores de las diez estaciones MIRAE en Arduino Cloud.
 
 | Predio o ubicación | Nombre (`thing_name`) | Identificador (`thing_id`) |
 | --- | --- | --- |
@@ -185,6 +274,8 @@ Cada equipo tiene un identificador único `thing_id` y un nombre identificador `
 <a id="api-estructura"></a>
 
 ### 2.2. URL para cada consulta
+
+**Cuadro 3.** Métodos y rutas de Arduino Cloud para obtener el token y consultar las mediciones.
 
 | Operación | Método y ruta |
 | --- | --- |
@@ -223,21 +314,25 @@ https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue
 
 ### 2.3. Variables meteorológicas
 
-| Campo | Medición |
-| --- | --- |
-| `air1_temp` | Temperatura del aire |
-| `air1_humi` | Humedad relativa del aire |
-| `non_temp` | La colección aún no confirma qué mide este campo. |
+**Cuadro 4.** Variables meteorológicas y etiquetas de la API.
+
+| Campo | Medición | Identificador (property_id)|
+| --- | --- | --- |
+| `air1_temp` | Temperatura del aire | 4be69490-6a80-4582-b88a-af6558c0a3e0 |
+| `air1_humi` | Humedad relativa del aire | 47d885da-1914-4e43-8de9-c81b1c5b1784 |
+| `non_temp` | La colección aún no confirma qué mide este campo. | e2fe95d7-baad-4759-9ea0-0213f03a18c7 |
 
 <a id="api-suelo"></a>
 
 ### 2.4. Variables de suelo
 
-| Campo | Medición |
-| --- | --- |
-| `soil1_wet` | Humedad del suelo. La página HTML la presenta en porcentaje volumétrico (% v/v). |
-| `soil1_temp` | Temperatura del suelo |
-| `soil1_ec` | Conductividad eléctrica del suelo |
+**Cuadro 5.** Variables de suelo y etiquetas de la API.
+
+| Campo | Medición | Identificador (property_id) |
+| --- | --- | --- |
+| `soil1_wet` | Humedad del suelo. La página HTML la presenta en porcentaje volumétrico (% v/v). | 29c2006d-7d98-444a-b994-a02241ce4f09 |
+| `soil1_temp` | Temperatura del suelo | 005ab522-76cb-4af4-ad23-e3ec8248566d |
+| `soil1_ec` | Conductividad eléctrica del suelo | bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5 |
 
 <a id="postman"></a>
 
@@ -245,15 +340,15 @@ https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue
 
 Para facilitar las pruebas y comprender el funcionamiento de la API, se ha propuesto utilizar **Postman**. A continuación se presenta una guía con los pasos de configuración y una **colección de consultas desarrollada para la API MIRAE**, que simplifica las pruebas y el acceso a los datos de las estaciones.
 
-**Postman** es una aplicación que permite consultar una API y revisar sus respuestas sin necesidad de escribir un programa. En esta guía se utilizará para acceder a los datos de las estaciones MIRAE mediante las tres consultas disponibles: última lectura, historial desde una fecha e historial entre dos fechas.
+**Postman** es una aplicación que permite consultar una API y revisar sus respuestas sin necesidad de escribir un programa. En esta guía se utiliza para obtener la última lectura o consultar el historial de una estación MIRAE.
 
 Se puede descargar la aplicación de escritorio desde el [sitio oficial de Postman](https://www.postman.com/downloads/), seleccionando la opción correspondiente al sistema operativo utilizado: Windows, macOS o Linux. En Windows, se debe abrir el archivo `.exe` descargado para instalarla. Luego se podrá importar la colección de consultas proporcionada y configurar la clave de acceso.
 
 Para facilitar el trabajo con Postman, se desarrolló una colección con las dos consultas a la API MIRAE: última lectura, historial desde una fecha o un intervalo de fechas determinado. La colección incluye las consultas configuradas y las instrucciones para utilizarlas.
 
-Para comenzar, se debe descargar el archivo [MIRAE - Consulta_estaciones.json](MIRAE-Consulta_estaciones.json) e importarlo en el espacio de trabajo de Postman. Más abajo se explican los pasos para configurar la colección y consultar los datos.
+Para comenzar, se debe descargar el archivo [MIRAE-Postman-documentado.json](./MIRAE-Postman-documentado.json) e importarlo en el espacio de trabajo de Postman. Más abajo se explican los pasos para configurar la colección y consultar los datos.
 
-Esta guía toma como referencia **Postman 12**, la versión principal vigente al **11 de diciembre de 2026**, fecha de revisión de esta documentación. Los pasos siguientes explican cómo importar la colección, ingresar la API Key y realizar las consultas.
+Las instrucciones de esta sección corresponden a **Postman 12** y se revisaron el **11 de diciembre de 2026**. Los pasos siguientes explican cómo importar la colección, ingresar las credenciales de Arduino Cloud y realizar las consultas.
 
 > **Colección v04**
 >
@@ -263,11 +358,11 @@ Esta guía toma como referencia **Postman 12**, la versión principal vigente al
 
 ### 3.1. Importar la colección
 
-Necesitas Postman y el archivo [MIRAE - Consulta_estaciones.json](MIRAE-Consulta_estaciones.json).
+Necesitas Postman y el archivo [MIRAE-Postman-documentado.json](./MIRAE-Postman-documentado.json).
 
 1. Abre Postman e ingresa a **Workspaces**.
 2. Abre tu espacio de trabajo. Si necesitas uno nuevo, selecciona **Create workspace**, escribe `proyecto-corea`, y deja el resto de las opciones por defecto.
-3. Dentro del espacio, abre **Import**. Según la versión, puede estar dentro de **Use resources or import**. Selecciona `MIRAE - Consulta_estaciones`; también puedes arrastrarlo a la ventana de importación.
+3. Dentro del espacio, abre **Import**. Según la versión, puede estar dentro de **Use resources or import**. Selecciona `MIRAE-Postman-documentado.json`; también puedes arrastrarlo a la ventana de importación.
 4. Busca **MIRAE | Arduino Cloud API (v04)** en **Collections**. Verás una carpeta por estación.
 
 <details>
@@ -275,12 +370,24 @@ Necesitas Postman y el archivo [MIRAE - Consulta_estaciones.json](MIRAE-Consulta
 
 <table>
   <tr>
-    <td align="center" width="50%"><a href="./imagenes/postman01.png"><img src="./imagenes/postman01.png" alt="Acceso al menú Workspaces de Postman" width="330"></a><br><strong>Paso 1:</strong> abrir Workspaces. Se muestra el acceso al menú de espacios de trabajo de Postman.</td>
-    <td align="center" width="50%"><a href="./imagenes/postman02.png"><img src="./imagenes/postman02.png" alt="Listado de espacios y botón Create workspace" width="330"></a><br><strong>Paso 2:</strong> Create workspace. Se muestra el listado de espacios y la opción para crear uno nuevo.</td>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/postman01.png"><img src="./imagenes/postman01.png" alt="Acceso al menú Workspaces de Postman" width="360"></a><br>
+      <strong>Figura 9.</strong> Acceso a <em>Workspaces</em> desde Postman.
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/postman02.png"><img src="./imagenes/postman02.png" alt="Listado de espacios y botón Create workspace" width="360"></a><br>
+      <strong>Figura 10.</strong> Opción <em>Create workspace</em> en la lista de espacios.
+    </td>
   </tr>
   <tr>
-    <td align="center"><a href="./imagenes/postman03.png"><img src="./imagenes/postman03.png" alt="Creación del espacio proyecto-corea con Internal y Blank workspace" width="330"></a><br><strong>Paso 3:</strong> configurar el espacio proyecto-corea con las opciones Internal y Blank workspace.</td>
-    <td align="center"><a href="./imagenes/postman04.PNG"><img src="./imagenes/postman04.PNG" alt="Espacio proyecto-corea abierto antes de importar la colección" width="330"></a><br><strong>Paso 4:</strong> espacio proyecto-corea creado antes de importar la colección.</td>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/postman03.png"><img src="./imagenes/postman03.png" alt="Opciones Internal y Blank workspace de Postman" width="360"></a><br>
+      <strong>Figura 11.</strong> Configuración de <em>proyecto-corea</em> como espacio interno y en blanco.
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/postman04.PNG"><img src="./imagenes/postman04.PNG" alt="Espacio de trabajo de Postman listo para importar" width="360"></a><br>
+      <strong>Figura 12.</strong> Espacio <em>proyecto-corea</em> antes de importar la colección.
+    </td>
   </tr>
 </table>
 
@@ -289,11 +396,11 @@ Necesitas Postman y el archivo [MIRAE - Consulta_estaciones.json](MIRAE-Consulta
 <details>
 <summary><strong>Así se veía la colección anterior después de importarla</strong></summary>
 
-Comprueba que aparezca **MIRAE | Consulta universal de estaciones** en **Collections**, con las dos consultas.
-
 <p align="center">
-  <a href="./imagenes/postman06.PNG"><img src="./imagenes/postman06.PNG" alt="Colección MIRAE - Postman importada con sus dos consultas y documentación" width="420"></a>
+  <a href="./imagenes/postman07.png"><img src="./imagenes/postman07.png" alt="Consulta de históricos en la colección anterior de Postman" width="720"></a>
 </p>
+
+**Figura 13.** Consultas de la colección anterior de MIRAE. En la versión v04, las solicitudes se agrupan en una carpeta por estación.
 
 </details>
 
@@ -326,8 +433,14 @@ Así mismo, para la selección de estación, deberás ingresar a la carpeta que 
 
 <table>
   <tr>
-    <td align="center" width="50%"><strong>Variable: ingresar identificador de cliente y clave</strong><br><a href="./imagenes/postman05.png"><img src="./imagenes/postman05.png" alt="Ingreso de la `client_id` y `client_secret` de la colección" width="350"></a></td>
-    <td align="center" width="50%"><strong>Variables: elegir el equipo</strong><br><a href="./imagenes/postman06.png"><img src="./imagenes/postman06.png" alt="Variables base_url y `station` de la colección" width="350"></a></td>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/postman05.png"><img src="./imagenes/postman05.png" alt="Variables de acceso de la colección MIRAE en Postman" width="360"></a><br>
+      <strong>Figura 14.</strong> Ingreso de las credenciales de Arduino Cloud.
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="./imagenes/postman06.png"><img src="./imagenes/postman06.png" alt="Selección de la estación en la colección anterior de MIRAE" width="360"></a><br>
+      <strong>Figura 15.</strong> Selección del equipo por variable en la versión anterior. La v04 usa carpetas por estación.
+    </td>
   </tr>
 </table>
 
@@ -336,9 +449,7 @@ Así mismo, para la selección de estación, deberás ingresar a la carpeta que 
 <details>
 <summary><strong>Referencia para versiones de Postman con las columnas Current value e Initial value</strong></summary>
 
-Ingresa tus llaves de acceso: Busca las siguientes filas y pega los valores entregados en la columna **Current value** (y en Initial value si deseas conservarlos al exportar):
-
-*Para mantener la clave en tu equipo, completa únicamente el valor local de `client_secret` y deja vacío el campo compartido.*
+Ingresa `client_id` y `client_secret` en la columna **Current value**. Deja **Initial value** vacío para evitar que la clave quede incluida al exportar la colección.
 
 </details>
 
@@ -346,9 +457,7 @@ Ingresa tus llaves de acceso: Busca las siguientes filas y pega los valores entr
 
 ### 3.3. Realizar consultas
 
-En tu área de trabajo o `Workspace` en el panel izquierdo selecciona la carpeta de la estación sobre la cual quieres obtener los datos, abre la consulta requerida. En la descripción de la solicitud encontrarás sus instrucciones; los valores de consulta ( measurement, from_utc, to_utc y page_limit) se tienen que editar de forma manual en el **Body** o cuerpo de la consulta.
-
-Para estructurar la consulta se deberá ingresar a la pestaña de `Body` y al apartado `raw`, ahí se gestionan los bloques de consulta.
+En el panel izquierdo de Postman, abre la carpeta de la estación y selecciona **01 | Históricos** o **02 | Últimos datos**. La descripción de cada solicitud explica cómo editar el cuerpo de la consulta. Las figuras 16 y 17 muestran ambos ejemplos.
 
 > **Colección v04**
 >
@@ -361,8 +470,10 @@ Esta consulta permite obtener el historial de información respecto a las variab
 El `Body` de esta consulta contempla dos bloques, encapsulando el intervalo de tiempo requerido en dos, evitando de esta forma  complicaciones por la limitación de 1000 datos por consulta establecida. A su vez, en su forma original el ` Body` cuenta con líneas de código para cada variable ambiental presente (`soil1_wet`,`soil1_temp`, `soil1_ec`, `air1_temp` y `air1_humi`). A continuación se visualiza la estructura general del `Body` para la estación `Chile4`:
 
 <p align="center">
-  <a href="./imagenes/postman10.png"><img src="./imagenes/postman10.png" alt="Estructura base Body para consulta de datos históricos" width="360"></a>
+  <a href="./imagenes/postman10.png"><img src="./imagenes/postman10.png" alt="Bloques de la solicitud de datos históricos en Postman" width="560"></a>
 </p>
+
+**Figura 16.** Cuerpo de la consulta de históricos de Chile4. Cada bloque identifica una variable y un intervalo.
 
 Esto con:
 
@@ -381,8 +492,10 @@ Esta consulta permite obtener los valores de los últimos datos obtenidos por la
 El `Body` de esta consulta no considera la determinación de un intervalo temporal, se compone principalmente de bloques de código, cada uno conteniendo en su interior la identificación de la estación y la variable a trabajar. La estructura original del `Body` ya cuenta con bloques para cada una de las variables meteorológicas disponible en la API:
 
 <p align="center">
-  <a href="./imagenes/postman11.png"><img src="./imagenes/postman11.png" alt="Estructura base Body para consulta de Ultimo dato" width="360"></a>
+  <a href="./imagenes/postman11.png"><img src="./imagenes/postman11.png" alt="Solicitud de últimos datos en Postman" width="560"></a>
 </p>
+
+**Figura 17.** Cuerpo de la consulta de últimos datos con los identificadores de la estación y de la variable.
 
 Esto con:
 
@@ -391,12 +504,16 @@ Esto con:
 
 **Paso a paso para realizar consultas**
 
+**Cuadro 6.** Pasos para consultar el historial y los últimos datos en Postman.
+
 | Consulta | Pasos |
 | --- | --- |
 | 01 - Históricos | Selecciona la carpeta de la estación que vas a consultar y abre la pestaña `Body`. Para cada variable meteorológica, configura dos bloques con el mismo código identificador en `q` (el parámetro ambiental deseado), pero dividiendo el rango de tiempo en dos tramos:<br>- Bloque 1: ingresa en `from` el inicio del intervalo y en `to` el punto medio.<br>- Bloque 2: repite los mismos datos, pero coloca en `from` el punto medio y en `to` el final del intervalo.<br> Añade o elimina este par de bloques según las variables que necesites consultar. Finalmente presiona **send**. |
 | 02 - Ultimo dato | Abre la pestaña `Body` de la consulta. No necesitas modificar `thing_id`, ya que incluye el identificador de la estación deseada; en `property_id`, indica el código de la variable que deseas consultar. Como el Body base ya trae los objetos de todas las variables disponibles, puedes enviar la petición directamente con **Send**. Si solo quieres datos de estaciones específicas, elimina los objetos correspondientes a las estaciones que no vayas a incluir. |
 
 **Ejemplo de fechas:** usa el formato `AAAA-MM-DDTHH:mm:ssZ`. La `Z` indica que el horario de las fechas es UTC.
+
+**Cuadro 7.** Fechas en UTC y límite de lecturas de un bloque del historial.
 
 | Parámetro | Valor de ejemplo | Significado |
 | --- | --- | --- |
@@ -410,6 +527,8 @@ Esto con:
 
 Si aparece **200 OK**, abre **Body** y revisa `responses`. Cada bloque corresponde a una variable y, en el historial, a un tramo de tiempo.
 
+**Cuadro 8.** Campos de la respuesta JSON y su interpretación.
+
 | Campo | Cómo leerlo |
 | --- | --- |
 | `property_id` | Identifica la variable consultada. |
@@ -419,12 +538,16 @@ Si aparece **200 OK**, abre **Body** y revisa `responses`. Cada bloque correspon
 
 Un cero es una lectura recibida. Una lista vacía indica que ese bloque no devolvió mediciones.
 
+<a id="postman-version-anterior"></a>
+
 <details>
 <summary><strong>Cómo se leían los resultados en Visualize y Console</strong></summary>
 
 *Esta explicación corresponde a la versión que generaba resúmenes. La colección v04 entrega el JSON original en **Body** y utiliza el script solo para gestionar el acceso.*
 
 Si aparece 200 OK, la solicitud se completó correctamente. En Body verás el JSON devuelto por Arduino Cloud (batch_query_raw o batch_query_raw/lastvalue), en Visualize un resumen en horario de Santiago (America/Santiago) y en Console la tabla o los mensajes de advertencia/error.
+
+**Cuadro 9.** Campos y estadísticas de la versión anterior de la colección de Postman.
 
 | Campo/dato | ¿Qué indica? |
 | --- | --- |
@@ -449,13 +572,15 @@ Desde el navegador puedes consultar Arduino Cloud, comparar mediciones y descarg
 
 ### 4.1. Abrir la página en Windows
 
-1. Descomprime `MIRAE-Windows_v05.zip` y haz doble clic en **`Abrir-MIRAE.exe`**. Si Windows oculta las extensiones, elige el archivo de tipo **Aplicación**.
+1. Descomprime [MIRAE-Windows_v05.zip](./MIRAE-Windows_v05.zip) y haz doble clic en **`Abrir-MIRAE.exe`**. Si Windows oculta las extensiones, elige el archivo de tipo **Aplicación**.
 2. El programa inicia un **servidor local** en tu computador y abre la página en el navegador. Deja la ventana del programa abierta mientras consultas los datos.
 3. Comprueba que aparezca **Conexión local**. Ingresa el **Client ID** y el **Client Secret**. Usa **Recordar en este navegador** solo en tu equipo personal.
 
 <p align="center">
-  <a href="./imagenes/html01.png"><img src="./imagenes/html01.png" alt="Carpeta de MIRAE en Windows con la aplicación Abrir-MIRAE seleccionada" width="654"></a>
+  <a href="./imagenes/html01.png"><img src="./imagenes/html01.png" alt="Aplicación Abrir-MIRAE en la carpeta descomprimida" width="654"></a>
 </p>
+
+**Figura 18.** Carpeta del visor de MIRAE en Windows con la aplicación `Abrir-MIRAE.exe` seleccionada.
 
 El servidor local conecta la página con Arduino Cloud a través de Internet. Si el navegador no se abre, entra en [http://127.0.0.1:41863/](http://127.0.0.1:41863/) con el programa en ejecución. Al terminar, cierra la pestaña y la ventana del programa.
 
@@ -465,22 +590,26 @@ El servidor local conecta la página con Arduino Cloud a través de Internet. Si
 
 Elige el equipo en **Estación / predio** o en el mapa. Selecciona las **Variables** y el **Tipo de consulta**. Luego pulsa **Consultar**.
 
+**Cuadro 10.** Consultas disponibles en el visor HTML de MIRAE.
+
 | Opción | Qué muestra |
 | --- | --- |
 | **Últimos datos** | La lectura más reciente de cada variable con su fecha y hora. |
 | **Historial** | Los últimos **5 días** por defecto. Puedes elegir **6 h**, **24 h**, **5 d**, **15 d** o ingresar las fechas en hora local. |
 
 <p align="center">
-  <a href="./imagenes/html02.png"><img src="./imagenes/html02.png" alt="Página de consulta con conexión local, Los Peumos · Chile2 en el mapa y el período de 15 días seleccionado" width="780"></a>
+  <a href="./imagenes/html02.png"><img src="./imagenes/html02.png" alt="Vista del mapa y del período de consulta de Chile2" width="780"></a>
 </p>
 
-*Ejemplo de consulta de 15 días en Los Peumos · Chile2.*
+**Figura 19.** Consulta de 15 días para Chile2, en Los Peumos, con la estación seleccionada en el mapa.
 
 <a id="html-resultados"></a>
 
 ### 4.3. Humedad del suelo, filtro y calibración
 
 Después de consultar el **Historial**, abre la vista **Tabla** y elige **Humedad del suelo** en el gráfico. Arriba verás los datos originales y abajo podrás comparar las dos curvas procesadas.
+
+**Cuadro 11.** Series de humedad del suelo que se pueden comparar en el visor.
 
 | Curva | Qué representa |
 | --- | --- |
@@ -493,10 +622,12 @@ Después de consultar el **Historial**, abre la vista **Tabla** y elige **Humeda
 > El filtro y la calibración ya funcionan en la página. Estamos evaluando si en los huertos dan resultados similares a los obtenidos en el laboratorio con Chile3 y Chile7.
 
 <p align="center">
-  <a href="./imagenes/html03.png"><img src="./imagenes/html03.png" alt="Humedad del suelo en Los Peumos · Chile2. Lecturas originales en gris y comparación de las curvas filtrada en azul y calibrada en rojo" width="780"></a>
+  <a href="./imagenes/html03.png"><img src="./imagenes/html03.png" alt="Comparación de las series de humedad del suelo de Chile2 en Los Peumos" width="780"></a>
 </p>
 
-*En este ejemplo de Los Peumos, el filtro conservó 4.132 de las 4.254 lecturas de humedad del suelo y descartó 122. Las casillas permiten mostrar u ocultar cada curva.*
+**Figura 20.** Humedad del suelo en Chile2. La curva gris muestra los datos originales, la azul los filtrados y la roja los filtrados y calibrados.
+
+En el ejemplo de la figura 20, el filtro conservó 4.132 de las 4.254 lecturas de humedad del suelo y descartó 122. Las casillas permiten mostrar u ocultar cada curva.
 
 <a id="html-descargas"></a>
 
@@ -510,16 +641,21 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 
 ## 5. Bitácora
 
-**Esta sección se actualizará próximamente.** Abre el registro de cada estación para revisar las fallas, las mantenciones y su efecto en los datos.
+![Última revisión del 21/12/2026](https://img.shields.io/badge/Última_revisión-21%2F12%2F2026-007ec6)
+
+Abre el registro de una estación para revisar sus interrupciones, mantenciones y acciones realizadas. Las fechas de las observaciones corresponden al [reporte de comunicación](#comunicacion-semanal). La fecha de una intervención puede diferir de la primera lectura registrada después de ella.
 
 <a id="registro-chile4"></a>
 
 <details>
 <summary><strong>5.1. INDEF · Chile4</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 14–21/12/2026 | Lecturas continuas durante la semana. | No se observaron intervalos de más de 15 minutos. |
+
+[Volver al diagnóstico de Chile4](#actual-chile4)
 
 </details>
 
@@ -528,9 +664,12 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.2. INDEF · Chile8</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 14–21/12/2026 | Lecturas continuas durante la semana. | No se observaron intervalos de más de 15 minutos. |
+
+[Volver al diagnóstico de Chile8](#actual-chile8)
 
 </details>
 
@@ -539,9 +678,12 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.3. Las Nieves · Chile3</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 14–21/12/2026 | Sin lecturas en los siete días del reporte. | Causa pendiente de verificación. |
+
+[Volver al diagnóstico de Chile3](#actual-chile3)
 
 </details>
 
@@ -550,9 +692,12 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.4. Las Nieves · Chile7</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 14–21/12/2026 | Sin lecturas en los siete días del reporte. | Causa pendiente de verificación. |
+
+[Volver al diagnóstico de Chile7](#actual-chile7)
 
 </details>
 
@@ -561,9 +706,12 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.5. Los Peumos · Chile2</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 21/12/2026 | Última lectura a las 10:13:30. A las 12:40:47 todavía no se recibía un nuevo registro. | Quedó pendiente comprobar si se reanudaron los envíos. |
+
+[Volver al diagnóstico de Chile2](#actual-chile2)
 
 </details>
 
@@ -572,9 +720,13 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.6. Los Peumos · Chile5</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
 | Por confirmar | Falla del equipo físico n.º 5. | Se instaló el equipo de repuesto n.º 44 con la tarjeta SD del n.º 5. En Arduino Cloud se mantuvo el nombre `chile_750_system 5`. |
+| 17/12/2026 | Primera lectura del período a las 15:43:43. No hay registros anteriores en la semana. | Se dejó batería de 7 Ah y se actualizó Wifi. Se obtuvieron lecturas continuas desde esa hora hasta el corte del 21/12. |
+
+[Volver al diagnóstico de Chile5](#actual-chile5)
 
 </details>
 
@@ -583,9 +735,13 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.7. Los Peumos · Chile6</strong></summary>
 
+
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 17/12/2026 | Primera lectura del período a las 14:29:42. No hay registros anteriores en la semana. | Se cambió batería de 5 Ah a 12 Ah y se reconfiguró el Wifi de la tarjeta. Se obtuvo lecturas continuas desde esa hora hasta el corte del 21/12. |
+
+
+[Volver al diagnóstico de Chile6](#actual-chile6)
 
 </details>
 
@@ -594,31 +750,15 @@ Para revisar una consulta sin conexión, guarda la respuesta con **Descargar JSO
 <details>
 <summary><strong>5.8. Santa Rosa · Chile</strong></summary>
 
-| Fecha | Situación e impacto en los datos | Acción realizada y resultado |
-| --- | --- | --- |
-| — | Pendiente de actualización | — |
-
-</details>
-
-<a id="registro-chile-add-1"></a>
-
-<details>
-<summary><strong>5.9. Laboratorio Quilamapu · Chile add 1</strong></summary>
 
 | Fecha | Situación e impacto en los datos | Acción realizada y resultado |
 | --- | --- | --- |
-| — | Pendiente de actualización | — |
+| 14–21/12/2026 | Sin lecturas en los siete días del reporte. | Causa pendiente de verificación. |
 
-</details>
+[Volver al diagnóstico de Chile](#actual-chile)
 
-<a id="registro-chile-add-2"></a>
 
-<details>
-<summary><strong>5.10. Laboratorio Quilamapu · Chile add 2</strong></summary>
 
-| Fecha | Situación e impacto en los datos | Acción realizada y resultado |
-| --- | --- | --- |
-| — | Pendiente de actualización | — |
 
 </details>
 

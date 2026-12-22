@@ -129,7 +129,7 @@ El reporte abarca **168 horas**, desde el 14/12/2026 a las 12:40:47 hasta el 21/
   <a href="./imagenes/estado-estaciones-mirae.png"><img src="./imagenes/estado-estaciones-mirae.png" alt="Gráfico semanal de MIRAE. Chile4, Chile5, Chile6 y Chile8 tenían lecturas recientes. Chile2 dejó de enviar y Chile, Chile3 y Chile7 no registraron datos en la semana." width="1000"></a>
 </p>
 
-**Figura 8.** Continuidad de los envíos de las ocho estaciones MIRAE entre el 14 y el 21 de diciembre de 2026. La columna derecha muestra la última lectura de cada equipo dentro del período.
+**Figura 8.** Continuidad de los envíos de las ocho estaciones MIRAE para el último periodo de 7 días.
 
 **Cómo leer el gráfico**
 
@@ -196,7 +196,7 @@ Resolver temas de comunicación con el módem.
 
 <a id="actual-chile2"></a>
 
-#### Los Peumos · Chile2 ![FUERA DE LÍNEA](https://img.shields.io/badge/FUERA_DE_LÍNEA-d73a49)
+#### Los Peumos · Chile2 ![EN LÍNEA](https://img.shields.io/badge/EN_LÍNEA-22863a)
 
 Esta estación al momento de la visita el Jueves 17 de diciembre tenia conexión, sin embargo la perdió a las 10 AM el 21 de diciembre.
 

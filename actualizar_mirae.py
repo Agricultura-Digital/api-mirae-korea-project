@@ -4,9 +4,9 @@
 
 Guarda este archivo en la raíz del repositorio. Requiere Python 3.10 o posterior.
 Instalación en Windows (una vez): python -m pip install matplotlib tzdata
-Uso normal:                        python actualizar_mirae.py
-Repetir cada hora hasta Ctrl+C:    python actualizar_mirae.py --cada-minutos 60
-Prueba sin conexión ni clave:      python actualizar_mirae.py --demo
+Uso normal:                        python actualizar_mirae_visor.py
+Repetir cada hora hasta Ctrl+C:    python actualizar_mirae_visor.py --cada-minutos 60
+Prueba sin conexión ni clave:      python actualizar_mirae_visor.py --demo
 
 El Client ID se muestra en modo de solo lectura. Al iniciar, solo debes pegar
 el Client Secret con el botón Pegar o Ctrl+V. La clave queda oculta y el
@@ -15,6 +15,8 @@ Si tu cuenta requiere una organización, usa --pedir-org o MIRAE_ORG_ID.
 Para ejecutar sin preguntas, usa --solo-guardadas con MIRAE_CLIENT_SECRET.
 Ese modo también admite claves guardadas por versiones anteriores.
 El diagnóstico utiliza las fechas de observación (times) en UTC.
+Al terminar una ejecución individual, el gráfico se abre automáticamente.
+Cierra la ventana con la X o Esc. El modo periódico sigue sin abrir el visor.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import http.client
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -798,6 +801,81 @@ def ejecutar(args, ventana=None):
         time.sleep(args.cada_minutos * 60)
 
 
+def abrir_ventana():
+    try:
+        import tkinter as tk
+    except ImportError:
+        return None
+    try:
+        raiz = tk.Tk()
+        raiz.withdraw()
+        return raiz
+    except tk.TclError:
+        return None
+
+
+def mostrar_png(ventana, ruta):
+    """Muestra el PNG completo y lo ajusta al tamaño de la ventana."""
+    import tkinter as tk
+    from PIL import Image, ImageTk
+
+    with Image.open(ruta) as png:
+        imagen = png.convert("RGB")
+
+    ancho, alto = ventana.winfo_screenwidth(), ventana.winfo_screenheight()
+
+    def ajustar(w, h):
+        escala = min(w / imagen.width, h / imagen.height)
+        return max(1, round(imagen.width * escala)), max(1, round(imagen.height * escala))
+
+    w, h = ajustar(min(imagen.width, ancho * 0.94), alto * 0.85)
+    ventana.title("MIRAE · Comunicación de estaciones")
+    ventana.geometry(f"{w}x{h}+{(ancho - w) // 2}+{(alto - h) // 2}")
+    cuadro = tk.Label(ventana, bg="white", bd=0, highlightthickness=0)
+    cuadro.place(relwidth=1, relheight=1)
+
+    def mostrar(tamano):
+        if getattr(cuadro, "tamano", None) != tamano:
+            foto = ImageTk.PhotoImage(imagen.resize(tamano), master=ventana)
+            cuadro.configure(image=foto)
+            cuadro.foto = foto  # Tk necesita conservar la referencia mientras se ve la imagen.
+            cuadro.tamano = tamano
+
+    mostrar((w, h))
+    cuadro.bind("<Configure>", lambda evento: mostrar(ajustar(evento.width, evento.height)))
+    ventana.protocol("WM_DELETE_WINDOW", ventana.quit)
+    ventana.bind("<Escape>", lambda _evento: ventana.quit())
+    ventana.deiconify()
+    ventana.lift()
+    ventana.attributes("-topmost", True)
+    ventana.after(400, lambda: ventana.attributes("-topmost", False))
+    ventana.mainloop()
+
+
+def abrir_imagen(ruta, ventana=None):
+    """Usa la ventana de MIRAE si está disponible y el visor del sistema como respaldo."""
+    raiz = ventana if ventana is not None else abrir_ventana()
+    if raiz is not None:
+        import tkinter as tk
+        try:
+            mostrar_png(raiz, ruta)
+            return
+        except (ImportError, OSError, RuntimeError, ValueError, tk.TclError) as exc:
+            print(f"Aviso: se usará el visor del sistema. {exc}", file=sys.stderr)
+        finally:
+            if ventana is None:
+                raiz.destroy()
+
+    try:
+        if os.name == "nt":
+            os.startfile(str(ruta))
+        else:
+            comando = "open" if sys.platform == "darwin" else "xdg-open"
+            subprocess.Popen([comando, str(ruta)])
+    except OSError as exc:
+        print(f"Aviso: no se pudo abrir la imagen guardada. {exc}", file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Continuidad de las ocho estaciones MIRAE en las últimas 168 horas.")
     parser.add_argument("--demo", action="store_true", help="Crea un ejemplo aparte sin acceso a Arduino Cloud.")
@@ -805,7 +883,7 @@ def main():
     parser.add_argument("--consola", action="store_true", help="Pide el Client Secret en la consola, sin ventana.")
     parser.add_argument("--pedir-org", action="store_true", help="Permite ingresar el Organization ID opcional.")
     parser.add_argument("--solo-guardadas", action="store_true",
-                        help="Usa el Client ID fijo y MIRAE_CLIENT_SECRET sin abrir la ventana.")
+                        help="Usa el Client ID fijo y MIRAE_CLIENT_SECRET sin pedir credenciales.")
     parser.add_argument("--borrar-credenciales", action="store_true", help="Elimina el archivo local de credenciales y sale.")
     args = parser.parse_args()
     if args.cada_minutos is not None and (args.cada_minutos < 1 or args.demo):
@@ -830,6 +908,7 @@ def main():
             print("Consulta cancelada.")
             return 0
         print(f"Imagen guardada en\n{destino}")
+        abrir_imagen(destino, ventana)
         return 0
     except (RuntimeError, OSError, ValueError, ImportError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

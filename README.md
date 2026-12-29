@@ -506,46 +506,6 @@ Para comprobar los identificadores en Arduino Cloud, usa `GET https://api2.ardui
 
 <a id="propiedades-chile-add-1"></a>
 
-<details>
-<summary><strong>Chile add 1 · Laboratorio Quilamapu</strong></summary>
-
-**Estación (`thing_id`)**  `85f08a19-b31e-4103-9600-4e1442fa1ce7`
-
-| Variable de Chile add 1 | `property_id` |
-| --- | --- |
-| `soil1_wet` | `6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e` |
-| `soil1_temp` | `c113ae76-b415-426e-a1cd-6d570798f04b` |
-| `soil1_ec` | `31205c58-b744-43fc-8db9-9059716d0a83` |
-| `air1_temp` | `859e5da4-220c-4d35-87f9-2bf8abdc8dc3` |
-| `air1_humi` | `eb02cce0-52eb-4a52-8f3e-c55109ed2d29` |
-| `non_temp` | `173a13af-2351-454e-b37c-790d6f1ff194` |
-
-[Volver al cuadro de estaciones](#identificadores)
-
-</details>
-
-<a id="propiedades-chile-add-2"></a>
-
-<details>
-<summary><strong>Chile add 2 · Laboratorio Quilamapu</strong></summary>
-
-**Estación (`thing_id`)**  `446aac41-ed71-4287-bc3a-7ff558e81874`
-
-| Variable de Chile add 2 | `property_id` |
-| --- | --- |
-| `soil1_wet` | `2f5c5654-d01e-4f47-998e-d606d07ba3da` |
-| `soil1_temp` | `a29fe948-10d8-47b8-ad86-ab7113a4780b` |
-| `soil1_ec` | `bbb1a20e-c347-49f7-8653-3c702ccdf6f8` |
-| `air1_temp` | `65f33b1b-7a82-4ace-bc52-5c9941558759` |
-| `air1_humi` | `b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d` |
-| `non_temp` | `3968b698-a592-422d-a368-7eeae8953793` |
-
-[Volver al cuadro de estaciones](#identificadores)
-
-</details>
-
-<a id="postman"></a>
-
 ## 3. Acceso a la API mediante Postman
 
 Para facilitar las pruebas y comprender el funcionamiento de la API, se ha propuesto utilizar **Postman**. A continuación se presenta una guía con los pasos de configuración y una **colección de consultas desarrollada para la API MIRAE**, que simplifica las pruebas y el acceso a los datos de las estaciones.

@@ -24,6 +24,7 @@ Para consultar Arduino Cloud necesitas las credenciales `client_id` y `client_se
    - [2.2. URL para cada consulta](#api-estructura)
    - [2.3. Variables meteorológicas](#api-meteorologia)
    - [2.4. Variables de suelo](#api-suelo)
+   - [2.5. Identificadores de las variables por estación](#propiedades-por-estacion)
 
 3. [Acceso a la API mediante Postman](#postman)
 
@@ -228,6 +229,7 @@ La estación de Santa Rosa deberá volver a instalarse, originalmente esta tarje
 
 <a id="actual-chile-add-1"></a>
 
+<a id="diccionario-api"></a>
 
 ## 2. Diccionario de la API
 
@@ -245,31 +247,26 @@ La API trabaja con marcas de tiempo en formato ISO 8601 UTC (por ejemplo, AAAA-M
 
 ### 2.1. Estación e identificador API
 
-Arduino Cloud identifica cada estación con un `thing_id` y cada variable de esa estación con un `property_id`. En el HTML basta con elegir el nombre del equipo.
+El `thing_id` identifica la estación. El `property_id` identifica una variable de esa estación. Las diez estaciones usan los mismos seis nombres de variable en la colección v04, pero **cada combinación de estación y variable tiene un `property_id` propio**.
 
-**Cuadro 2.** Predios, nombres e identificadores de las diez estaciones MIRAE en Arduino Cloud.
+Por ejemplo, tanto **Chile** (Santa Rosa) como **Chile2** (Los Peumos) miden la humedad del suelo con el nombre `soil1_wet`. Para consultar Chile2, usa el identificador de `soil1_wet` de [Chile2](#propiedades-chile2). Si cambias de estación, selecciona su carpeta en Postman o busca sus identificadores en la [sección 2.5](#propiedades-por-estacion). En el visor HTML basta con elegir el equipo.
+
+**Cuadro 2.** Estaciones MIRAE y sus identificadores en Arduino Cloud. Selecciona el nombre de una estación para ir a su lista de propiedades.
 
 | Predio o ubicación | Nombre (`thing_name`) | Identificador (`thing_id`) |
 | --- | --- | --- |
-| INDEF | `Chile4` | `5aa359a2-52ad-483f-a730-d7655bfe798c` |
-| INDEF | `Chile8` | `54ddf55b-a471-4df9-b759-2226cf0ab921` |
-| Las Nieves | `Chile3` | `771a7700-e02c-4b41-9a5b-539ef583b21f` |
-| Las Nieves | `Chile7` | `0046f3eb-1543-430c-9e53-b7041f580d62` |
-| Los Peumos | `Chile2` | `5695076e-0b98-43c6-ba10-42cf9c3fa9e6` |
-| Los Peumos | `Chile5` | `d405bc8c-f869-4eeb-83a1-06f2ae1be82c` |
-| Los Peumos | `Chile6` | `5daaa681-939a-46b5-a89a-c542c0fc722c` |
-| Santa Rosa | `Chile` | `7da1821a-77a6-4472-aab1-6f911dbdbee8` |
-| Laboratorio Quilamapu | `Chile add 1` | `85f08a19-b31e-4103-9600-4e1442fa1ce7` |
-| Laboratorio Quilamapu | `Chile add 2` | `446aac41-ed71-4287-bc3a-7ff558e81874` |
+| INDEF | [`Chile4`](#propiedades-chile4) | `5aa359a2-52ad-483f-a730-d7655bfe798c` |
+| INDEF | [`Chile8`](#propiedades-chile8) | `54ddf55b-a471-4df9-b759-2226cf0ab921` |
+| Las Nieves | [`Chile3`](#propiedades-chile3) | `771a7700-e02c-4b41-9a5b-539ef583b21f` |
+| Las Nieves | [`Chile7`](#propiedades-chile7) | `0046f3eb-1543-430c-9e53-b7041f580d62` |
+| Los Peumos | [`Chile2`](#propiedades-chile2) | `5695076e-0b98-43c6-ba10-42cf9c3fa9e6` |
+| Los Peumos | [`Chile5`](#propiedades-chile5) | `d405bc8c-f869-4eeb-83a1-06f2ae1be82c` |
+| Los Peumos | [`Chile6`](#propiedades-chile6) | `5daaa681-939a-46b5-a89a-c542c0fc722c` |
+| Santa Rosa | [`Chile`](#propiedades-chile) | `7da1821a-77a6-4472-aab1-6f911dbdbee8` |
+| Laboratorio Quilamapu | [`Chile add 1`](#propiedades-chile-add-1) | `85f08a19-b31e-4103-9600-4e1442fa1ce7` |
+| Laboratorio Quilamapu | [`Chile add 2`](#propiedades-chile-add-2) | `446aac41-ed71-4287-bc3a-7ff558e81874` |
 
-<details>
-<summary><strong>Descripción original de los identificadores y referencia a los equipos KNCO</strong></summary>
-
-Cada equipo tiene un identificador único `thing_id` y un nombre identificador `thing_name` . Cada estación cuenta con una carpeta propia en la colección, la cual contiene las dos consultas disponibles. Todos los equipos cuentan con TEROS 11; únicamente INDEF (KSS25A0003) y Las Nieves (KSS25A0010) cuentan además con WSC11.
-
-*Los equipos KSS25A0003 y KSS25A0010 pertenecen a la red KNCO. Para MIRAE, usa los identificadores de la tabla anterior.*
-
-</details>
+En la [colección de Postman](./MIRAE-Postman-documentado.json), la descripción general contiene el **Catálogo de estaciones** y las **Propiedades por estación**. La descripción de cada carpeta también incluye los identificadores de ese equipo.
 
 <a id="api-estructura"></a>
 
@@ -314,25 +311,238 @@ https://api2.arduino.cc/iot/v2/series/batch_query_raw/lastvalue
 
 ### 2.3. Variables meteorológicas
 
-**Cuadro 4.** Variables meteorológicas y etiquetas de la API.
+**Cuadro 4.** Nombres comunes de las variables de aire y del campo pendiente de identificación. Consulta los [identificadores por estación](#propiedades-por-estacion).
 
-| Campo | Medición | Identificador (property_id)|
-| --- | --- | --- |
-| `air1_temp` | Temperatura del aire | 4be69490-6a80-4582-b88a-af6558c0a3e0 |
-| `air1_humi` | Humedad relativa del aire | 47d885da-1914-4e43-8de9-c81b1c5b1784 |
-| `non_temp` | La colección aún no confirma qué mide este campo. | e2fe95d7-baad-4759-9ea0-0213f03a18c7 |
+| Nombre de la variable | Medición |
+| --- | --- |
+| `air1_temp` | Temperatura del aire |
+| `air1_humi` | Humedad relativa del aire |
+| `non_temp` | La colección v04 aún no confirma qué mide este campo. |
 
 <a id="api-suelo"></a>
 
 ### 2.4. Variables de suelo
 
-**Cuadro 5.** Variables de suelo y etiquetas de la API.
+**Cuadro 5.** Nombres comunes de las variables de suelo. Consulta los [identificadores por estación](#propiedades-por-estacion).
 
-| Campo | Medición | Identificador (property_id) |
-| --- | --- | --- |
-| `soil1_wet` | Humedad del suelo. La página HTML la presenta en porcentaje volumétrico (% v/v). | 29c2006d-7d98-444a-b994-a02241ce4f09 |
-| `soil1_temp` | Temperatura del suelo | 005ab522-76cb-4af4-ad23-e3ec8248566d |
-| `soil1_ec` | Conductividad eléctrica del suelo | bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5 |
+| Nombre de la variable | Medición |
+| --- | --- |
+| `soil1_wet` | Humedad del suelo. El visor HTML la presenta en porcentaje volumétrico (% v/v). |
+| `soil1_temp` | Temperatura del suelo |
+| `soil1_ec` | Conductividad eléctrica del suelo |
+
+<a id="propiedades-por-estacion"></a>
+
+### 2.5. Identificadores de las variables por estación
+
+Abre la ficha de la estación que quieres consultar. Cada ficha reúne el `thing_id` del equipo y los seis `property_id` que utiliza la colección v04. Si integras estos datos en una aplicación, busca la variable por su nombre dentro de la estación elegida.
+
+| Consulta | Cómo usar los identificadores |
+| --- | --- |
+| **Históricos** | Escribe en `q` el prefijo `property.` seguido del `property_id`. Usa el mismo valor de `q` para todos los tramos de esa variable en la misma estación. |
+| **Últimos datos** | En cada bloque de `requests`, usa el `thing_id` y el `property_id` de la misma ficha. |
+
+Para comprobar los identificadores en Arduino Cloud, usa `GET https://api2.arduino.cc/iot/v2/things/{thing_id}/properties` con el token de acceso. Reemplaza `{thing_id}` por el identificador de la estación. Busca el nombre de la variable en la respuesta y toma su campo `id` como `property_id`.
+
+<a id="propiedades-chile4"></a>
+
+<details>
+<summary><strong>Chile4 · INDEF</strong></summary>
+
+**Estación (`thing_id`)**  `5aa359a2-52ad-483f-a730-d7655bfe798c`
+
+| Variable de Chile4 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `806c8bcc-34c5-4706-a2a2-be7fb8010ea4` |
+| `soil1_temp` | `d481bcb0-20b5-4302-b857-1a8bb16ee135` |
+| `soil1_ec` | `0fa5b613-a3f2-49fd-8f4a-47ad4b394424` |
+| `air1_temp` | `9f128815-0b25-42f9-8e02-7f044e998a7c` |
+| `air1_humi` | `4c2708c3-31d0-4a3b-b159-66db9812dc9d` |
+| `non_temp` | `b6fa8f5b-6fb6-42d6-b4f8-da414f4cb476` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile8"></a>
+
+<details>
+<summary><strong>Chile8 · INDEF</strong></summary>
+
+**Estación (`thing_id`)**  `54ddf55b-a471-4df9-b759-2226cf0ab921`
+
+| Variable de Chile8 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `b856708b-04e8-4e13-9bb1-1e13eb4725ed` |
+| `soil1_temp` | `3a4d374e-7102-4d47-bedd-f10e03528246` |
+| `soil1_ec` | `fdff112a-b5ee-40ed-8a12-5697cbf47662` |
+| `air1_temp` | `6378e36c-1d18-4bd8-9e3d-888c97e5a10d` |
+| `air1_humi` | `1b1ab899-1737-41c1-b48c-b197cb2fec4c` |
+| `non_temp` | `26957f6f-2077-4d3b-929d-1f096d1b8571` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile3"></a>
+
+<details>
+<summary><strong>Chile3 · Las Nieves</strong></summary>
+
+**Estación (`thing_id`)**  `771a7700-e02c-4b41-9a5b-539ef583b21f`
+
+| Variable de Chile3 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `ad6f2633-f848-4885-9468-f3ecb1e44bb1` |
+| `soil1_temp` | `cabfba63-60a1-4901-8ba3-d73422e410c8` |
+| `soil1_ec` | `b976b81a-65bd-48ce-a575-48a14f6e9b45` |
+| `air1_temp` | `ca6622f2-3f44-4735-a36e-be2a4c1f4ba7` |
+| `air1_humi` | `db74762c-5a8c-40fa-b31b-6712e7747f1c` |
+| `non_temp` | `46ad5ea2-9070-4689-b7be-af1ee8846374` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile7"></a>
+
+<details>
+<summary><strong>Chile7 · Las Nieves</strong></summary>
+
+**Estación (`thing_id`)**  `0046f3eb-1543-430c-9e53-b7041f580d62`
+
+| Variable de Chile7 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `72307351-9227-454e-ad4e-c4be9b05fa38` |
+| `soil1_temp` | `231eeb55-e3f5-4f19-98e0-3a7274736c82` |
+| `soil1_ec` | `897252fa-8d3c-4842-be0d-311e7decf828` |
+| `air1_temp` | `2790a2a1-dd59-40a8-8020-d9f64485e95e` |
+| `air1_humi` | `5040ba1d-2c34-4552-aaa2-e360d9e20b18` |
+| `non_temp` | `ea266cca-d836-4ea6-a46a-d09efb0af9cf` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile2"></a>
+
+<details>
+<summary><strong>Chile2 · Los Peumos</strong></summary>
+
+**Estación (`thing_id`)**  `5695076e-0b98-43c6-ba10-42cf9c3fa9e6`
+
+| Variable de Chile2 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `c666ad35-392a-4810-94b1-de092210e362` |
+| `soil1_temp` | `deaac57a-8606-417f-868b-5e5d0adefa9c` |
+| `soil1_ec` | `78da68dd-6081-40cd-a327-e8fc05c87836` |
+| `air1_temp` | `6ad15088-7049-4365-8ad7-417663e4c568` |
+| `air1_humi` | `7cb1f99d-e2b6-4252-9727-64ed6e147254` |
+| `non_temp` | `d7a2fe61-881e-468c-ae69-90a8993dfb52` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile5"></a>
+
+<details>
+<summary><strong>Chile5 · Los Peumos</strong></summary>
+
+**Estación (`thing_id`)**  `d405bc8c-f869-4eeb-83a1-06f2ae1be82c`
+
+| Variable de Chile5 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `f2a3f684-844c-47c4-8353-0fc475b98a2d` |
+| `soil1_temp` | `c92a6021-7d9a-4161-941c-97cc9d74824f` |
+| `soil1_ec` | `ed63cbc6-0dd8-41f6-8fe5-5517d8894a1e` |
+| `air1_temp` | `2fed5fda-7f1d-406e-a342-20a1d6a5911f` |
+| `air1_humi` | `286e55a7-232d-42ba-8c30-219ef28e0bdd` |
+| `non_temp` | `cc9819d2-f7fa-4276-af1e-c07a112beddd` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile6"></a>
+
+<details>
+<summary><strong>Chile6 · Los Peumos</strong></summary>
+
+**Estación (`thing_id`)**  `5daaa681-939a-46b5-a89a-c542c0fc722c`
+
+| Variable de Chile6 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `44ab41cb-e55d-46d6-ba37-19f8909c1f25` |
+| `soil1_temp` | `37c49ab4-efa9-4d3d-b502-75be91805614` |
+| `soil1_ec` | `b65fe71d-e290-4e72-a1c8-4fba107d0637` |
+| `air1_temp` | `6a3b13f3-2056-425a-89e4-f5313ef37985` |
+| `air1_humi` | `9e6ffb31-be9c-483b-b9de-eb6cdc1ca8fe` |
+| `non_temp` | `1313271c-9eb5-41e1-8ac4-dde85c750d17` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile"></a>
+
+<details>
+<summary><strong>Chile · Santa Rosa</strong></summary>
+
+**Estación (`thing_id`)**  `7da1821a-77a6-4472-aab1-6f911dbdbee8`
+
+| Variable de Chile | `property_id` |
+| --- | --- |
+| `soil1_wet` | `29c2006d-7d98-444a-b994-a02241ce4f09` |
+| `soil1_temp` | `005ab522-76cb-4af4-ad23-e3ec8248566d` |
+| `soil1_ec` | `bd7d7252-d73e-4c27-9a8c-88fc3ebbafe5` |
+| `air1_temp` | `4be69490-6a80-4582-b88a-af6558c0a3e0` |
+| `air1_humi` | `47d885da-1914-4e43-8de9-c81b1c5b1784` |
+| `non_temp` | `e2fe95d7-baad-4759-9ea0-0213f03a18c7` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile-add-1"></a>
+
+<details>
+<summary><strong>Chile add 1 · Laboratorio Quilamapu</strong></summary>
+
+**Estación (`thing_id`)**  `85f08a19-b31e-4103-9600-4e1442fa1ce7`
+
+| Variable de Chile add 1 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `6d33f723-ba82-4ac5-a64c-db8ca5f3ec3e` |
+| `soil1_temp` | `c113ae76-b415-426e-a1cd-6d570798f04b` |
+| `soil1_ec` | `31205c58-b744-43fc-8db9-9059716d0a83` |
+| `air1_temp` | `859e5da4-220c-4d35-87f9-2bf8abdc8dc3` |
+| `air1_humi` | `eb02cce0-52eb-4a52-8f3e-c55109ed2d29` |
+| `non_temp` | `173a13af-2351-454e-b37c-790d6f1ff194` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
+
+<a id="propiedades-chile-add-2"></a>
+
+<details>
+<summary><strong>Chile add 2 · Laboratorio Quilamapu</strong></summary>
+
+**Estación (`thing_id`)**  `446aac41-ed71-4287-bc3a-7ff558e81874`
+
+| Variable de Chile add 2 | `property_id` |
+| --- | --- |
+| `soil1_wet` | `2f5c5654-d01e-4f47-998e-d606d07ba3da` |
+| `soil1_temp` | `a29fe948-10d8-47b8-ad86-ab7113a4780b` |
+| `soil1_ec` | `bbb1a20e-c347-49f7-8653-3c702ccdf6f8` |
+| `air1_temp` | `65f33b1b-7a82-4ace-bc52-5c9941558759` |
+| `air1_humi` | `b0e5ef9d-b4ef-477e-9328-3e7e7ccbaa2d` |
+| `non_temp` | `3968b698-a592-422d-a368-7eeae8953793` |
+
+[Volver al cuadro de estaciones](#identificadores)
+
+</details>
 
 <a id="postman"></a>
 
@@ -461,13 +671,11 @@ En el panel izquierdo de Postman, abre la carpeta de la estación y selecciona *
 
 > **Colección v04**
 >
-> En **Body → raw → JSON**, cada bloque de `requests` usa `q` para identificar la variable, `from` y `to` para las fechas, `sort` para el orden y `series_limit` para la cantidad de lecturas. El ejemplo de Chile4 incluye también `non_temp`.
+> En **Body → raw → JSON** encontrarás los identificadores de las seis variables seleccionadas para esa estación. Si cambias de equipo, abre su carpeta. Puedes comprobar cada identificador en la [sección 2.5](#propiedades-por-estacion).
 
 **01 · Históricos**
 
-Esta consulta permite obtener el historial de información respecto a las variables monitoreadas dentro desde un punto en el tiempo especifico o dentro de un intervalo de tiempo determinado. Esto para cada estación considerada.
-
-El `Body` de esta consulta contempla dos bloques, encapsulando el intervalo de tiempo requerido en dos, evitando de esta forma  complicaciones por la limitación de 1000 datos por consulta establecida. A su vez, en su forma original el ` Body` cuenta con líneas de código para cada variable ambiental presente (`soil1_wet`,`soil1_temp`, `soil1_ec`, `air1_temp` y `air1_humi`). A continuación se visualiza la estructura general del `Body` para la estación `Chile4`:
+El ejemplo de cinco días contiene 12 bloques en `requests`, dos por cada una de las seis variables. Las dos solicitudes de una misma variable comparten el valor de `q` y cubren intervalos consecutivos. La figura 16 muestra el ejemplo de Chile4.
 
 <p align="center">
   <a href="./imagenes/postman10.png"><img src="./imagenes/postman10.png" alt="Bloques de la solicitud de datos históricos en Postman" width="560"></a>
@@ -475,11 +683,9 @@ El `Body` de esta consulta contempla dos bloques, encapsulando el intervalo de t
 
 **Figura 16.** Cuerpo de la consulta de históricos de Chile4. Cada bloque identifica una variable y un intervalo.
 
-Esto con:
-
-- `q`: Código identificador correspondiente a la variable meteorológica requerida.
-- `from`: Inicio del periodo de recabado de datos.
-- `to`: Final del periodo de recabado de datos.
+- `q` identifica la propiedad. Para consultar `soil1_wet` en Chile4, usa `property.806c8bcc-34c5-4706-a2a2-be7fb8010ea4`.
+- `from` y `to` indican el inicio y el término del tramo en UTC.
+- `sort` define el orden solicitado y `series_limit` fija el máximo de lecturas por bloque.
 
 **¿Por qué se repite una variable en el historial?** El ejemplo de cinco días divide la consulta en un tramo de tres días y otro de dos. Así se pueden recuperar más de 1.000 lecturas de una misma variable en un envío.
 
@@ -487,9 +693,7 @@ Por ejemplo, el 12 de diciembre de 2026 a las 09:00 en Santiago corresponde a `2
 
 **02 · Últimos datos**
 
-Esta consulta permite obtener los valores de los últimos datos obtenidos por las estaciones considerando una o más de las variables meteorológicas monitoreadas.
-
-El `Body` de esta consulta no considera la determinación de un intervalo temporal, se compone principalmente de bloques de código, cada uno conteniendo en su interior la identificación de la estación y la variable a trabajar. La estructura original del `Body` ya cuenta con bloques para cada una de las variables meteorológicas disponible en la API:
+La consulta devuelve la última lectura disponible de cada variable y su fecha. En `requests` hay seis bloques, uno por variable, sin intervalo de tiempo. Todos comparten el `thing_id` de la estación y cada uno lleva un `property_id` distinto.
 
 <p align="center">
   <a href="./imagenes/postman11.png"><img src="./imagenes/postman11.png" alt="Solicitud de últimos datos en Postman" width="560"></a>
@@ -497,21 +701,14 @@ El `Body` de esta consulta no considera la determinación de un intervalo tempor
 
 **Figura 17.** Cuerpo de la consulta de últimos datos con los identificadores de la estación y de la variable.
 
-Esto con:
-
-- `thing_id`: Código identificador de la estación trabajada.
-- `property_id`: Código identificador de la variable meteorológica trabajada.
-
-**Paso a paso para realizar consultas**
-
 **Cuadro 6.** Pasos para consultar el historial y los últimos datos en Postman.
 
 | Consulta | Pasos |
 | --- | --- |
-| 01 - Históricos | Selecciona la carpeta de la estación que vas a consultar y abre la pestaña `Body`. Para cada variable meteorológica, configura dos bloques con el mismo código identificador en `q` (el parámetro ambiental deseado), pero dividiendo el rango de tiempo en dos tramos:<br>- Bloque 1: ingresa en `from` el inicio del intervalo y en `to` el punto medio.<br>- Bloque 2: repite los mismos datos, pero coloca en `from` el punto medio y en `to` el final del intervalo.<br> Añade o elimina este par de bloques según las variables que necesites consultar. Finalmente presiona **send**. |
-| 02 - Ultimo dato | Abre la pestaña `Body` de la consulta. No necesitas modificar `thing_id`, ya que incluye el identificador de la estación deseada; en `property_id`, indica el código de la variable que deseas consultar. Como el Body base ya trae los objetos de todas las variables disponibles, puedes enviar la petición directamente con **Send**. Si solo quieres datos de estaciones específicas, elimina los objetos correspondientes a las estaciones que no vayas a incluir. |
+| 01 · Históricos | En **Body**, conserva los dos bloques de cada variable que te interese para cubrir los cinco días del ejemplo. Para cambiar el período, ajusta `from` y `to` en cada tramo. Haz coincidir el final del primero con el inicio del segundo. Pulsa **Send**. |
+| 02 · Últimos datos | Abre **Body** en la carpeta de la estación. Conserva los bloques de las variables que necesites y pulsa **Send**. Para obtener las seis, envía la consulta tal como viene configurada. |
 
-**Ejemplo de fechas:** usa el formato `AAAA-MM-DDTHH:mm:ssZ`. La `Z` indica que el horario de las fechas es UTC.
+Usa el formato `AAAA-MM-DDTHH:mm:ssZ` para las fechas. La `Z` indica que están en UTC.
 
 **Cuadro 7.** Fechas en UTC y límite de lecturas de un bloque del historial.
 
@@ -531,7 +728,7 @@ Si aparece **200 OK**, abre **Body** y revisa `responses`. Cada bloque correspon
 
 | Campo | Cómo leerlo |
 | --- | --- |
-| `property_id` | Identifica la variable consultada. |
+| `property_id` | Identifica la variable dentro de la estación consultada. Compruébalo en la [ficha de esa estación](#propiedades-por-estacion). |
 | `times` | Fechas y horas de las lecturas en UTC. |
 | `values` | El primer valor corresponde a la primera fecha, el segundo a la segunda y así sucesivamente. |
 | `status` | Permite revisar si la API procesó el bloque correctamente. |
